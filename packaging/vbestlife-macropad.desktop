@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Macropad
+Name[de]=Makropad
+GenericName=Macropad configuration
+GenericName[de]=Makropad-Einstellungen
+Comment=Configure the VBESTLIFE macropad: keys, knobs, layers
+Comment[de]=VBESTLIFE Makropad einstellen: Tasten, Drehregler, Ebenen
+Exec=python3 -B "@APPDIR@/tools/macropad_gui.py"
+Icon=vbestlife-macropad
+Terminal=false
+StartupWMClass=vbestlife-macropad
+Categories=Settings;HardwareSettings;
+Keywords=Macropad;Makropad;Keyboard;Tastatur;Macro;Makro;VBESTLIFE;

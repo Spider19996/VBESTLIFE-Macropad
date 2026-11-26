@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Macropad icon: 4x4 keys, 3 knobs on the right (native orientation of the device) -->
+  <rect x="2" y="7" width="60" height="50" rx="7" fill="#2b3440"/>
+  <g fill="#4c9be8">
+    <rect x="6" y="11.5" width="9" height="9.5" rx="2"/><rect x="16.5" y="11.5" width="9" height="9.5" rx="2"/><rect x="27" y="11.5" width="9" height="9.5" rx="2"/><rect x="37.5" y="11.5" width="9" height="9.5" rx="2"/>
+  </g>
+  <g fill="#4c9be8">
+    <rect x="6" y="22" width="9" height="9.5" rx="2"/><rect x="16.5" y="22" width="9" height="9.5" rx="2"/><rect x="27" y="22" width="9" height="9.5" rx="2"/><rect x="37.5" y="22" width="9" height="9.5" rx="2"/>
+  </g>
+  <g fill="#4c9be8">
+    <rect x="6" y="32.5" width="9" height="9.5" rx="2"/><rect x="16.5" y="32.5" width="9" height="9.5" rx="2"/><rect x="27" y="32.5" width="9" height="9.5" rx="2"/><rect x="37.5" y="32.5" width="9" height="9.5" rx="2"/>
+  </g>
+  <g fill="#7fb8f0">
+    <rect x="6" y="43" width="9" height="9.5" rx="2"/><rect x="16.5" y="43" width="9" height="9.5" rx="2"/><rect x="27" y="43" width="9" height="9.5" rx="2"/><rect x="37.5" y="43" width="9" height="9.5" rx="2"/>
+  </g>
+  <g fill="#e8edf2">
+    <circle cx="54" cy="17" r="5.5"/><circle cx="54" cy="32" r="5.5"/><circle cx="54" cy="47" r="5.5"/>
+  </g>
+  <g fill="#2b3440">
+    <rect x="53" y="11.5" width="2" height="5.5"/><rect x="53" y="26.5" width="2" height="5.5"/><rect x="53" y="41.5" width="2" height="5.5"/>
+  </g>
+</svg>

@@ -1,0 +1,3 @@
+# VBESTLIFE macropad (USB 514c:8850): access for the logged-in user without sudo.
+# Only this vendor/product ID is matched, other keyboards are not touched.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="514c", ATTRS{idProduct}=="8850", TAG+="uaccess"
