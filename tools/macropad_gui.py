@@ -1750,14 +1750,49 @@ def default_lights():
     return {layer: (0, [(255, 255, 255)] * c.N_LEDS) for layer in c.LAYERS}
 
 
+def rgb_hex(rgb):
+    return "#{:02x}{:02x}{:02x}".format(*rgb)
+
+
+def hex_rgb(text):
+    """"#rrggbb" -> (r, g, b), or None."""
+    if isinstance(text, str) and re.fullmatch("#[0-9a-fA-F]{6}", text):
+        return tuple(int(text[i:i + 2], 16) for i in (1, 3, 5))
+    return None
+
+
+def colour_list(value, default):
+    """A list of colours from the settings file; anything unusable gives the default."""
+    if not isinstance(value, list):
+        return list(default)
+    return [rgb for rgb in map(hex_rgb, value) if rgb]
+
+
+def swatch_style(rgb, radius, marked=False):
+    text = "#000000" if rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114 > 128000 else "#ffffff"
+    border = "3px solid palette(highlight)" if marked else "1px solid palette(mid)"
+    return (f"QToolButton {{ background: {rgb_hex(rgb)}; color: {text}; border: {border}; "
+            f"border-radius: {radius}px; }}")
+
+
 class LightTab(QWidget):
-    """Colour of every key and the lighting mode, per layer (the layer is chosen at the bottom)."""
+    """Colour of every key and the lighting mode, per layer (the layer is chosen at the bottom).
+    Choose a colour once, then click keys (or drag over them) to paint them."""
     changed = pyqtSignal(int, object)                       # mode, colours of the shown layer
     all_layers = pyqtSignal()
+    MAX_FAVORITES, MAX_RECENT = 20, 10
+    PER_ROW = 10
+    START_FAVORITES = [(255, 0, 0), (255, 128, 0), (255, 220, 0), (0, 255, 0), (0, 255, 200),
+                       (0, 128, 255), (0, 0, 255), (150, 0, 255), (255, 255, 255), (0, 0, 0)]
 
     def __init__(self):
         super().__init__()
         self.mode, self.colors = 0, [(255, 255, 255)] * c.N_LEDS
+        settings = load_settings()
+        self.brush = hex_rgb(settings.get("light_brush")) or self.START_FAVORITES[5]
+        self.favorites = colour_list(settings.get("light_favorites"), self.START_FAVORITES)[:self.MAX_FAVORITES]
+        self.recent = colour_list(settings.get("light_recent"), [])[:self.MAX_RECENT]
+        self._painting = False
         lay = QHBoxLayout(self)
         left = QWidget()
         self.grid = QGridLayout(left)
@@ -1768,7 +1803,7 @@ class LightTab(QWidget):
             b = QToolButton()
             b.setFixedSize(56, 56)
             b.setText(str(i + 1))
-            b.clicked.connect(lambda _c=False, i=i: self.pick(i))
+            b.installEventFilter(self)                      # press and drag paint, right click picks up
             self.tiles.append(b)
         lay.addWidget(left, 0, Qt.AlignmentFlag.AlignTop)
         right = QVBoxLayout()
@@ -1780,18 +1815,45 @@ class LightTab(QWidget):
         self.mode_box.activated.connect(lambda _i: self.emit(self.mode_box.currentData(), self.colors))
         row.addWidget(self.mode_box, 1)
         right.addLayout(row)
-        for text, ico, fn in ((T("Alle Tasten gleich …"), "color-fill", self.pick_all),
+
+        row = QHBoxLayout()
+        row.addWidget(QLabel(T("Pinsel:")))
+        self.brush_button = QToolButton()
+        self.brush_button.setFixedSize(64, 30)
+        self.brush_button.setToolTip(T("Farbe wählen"))
+        self.brush_button.clicked.connect(lambda _c=False: self.choose_brush())
+        row.addWidget(self.brush_button)
+        for text, ico, fn in ((T("Farbe wählen …"), "color-picker", self.choose_brush),
+                              (T("Zu Favoriten"), "bookmark-new", self.add_favorite)):
+            b = QPushButton(icon(ico), text)
+            b.clicked.connect(lambda _c=False, fn=fn: fn())
+            row.addWidget(b)
+        row.addStretch()
+        right.addLayout(row)
+        self.swatches = {}
+        for name, title in (("favorites", T("Favoriten")), ("recent", T("Zuletzt benutzt"))):
+            right.addWidget(QLabel(title))
+            grid = QGridLayout()
+            grid.setSpacing(4)
+            grid.setAlignment(Qt.AlignmentFlag.AlignLeft)
+            right.addLayout(grid)
+            self.swatches[name] = grid
+        row = QHBoxLayout()
+        for text, ico, fn in ((T("Alle Tasten einfärben"), "color-fill", self.fill),
                               (T("Auf alle 3 Ebenen übernehmen"), "edit-copy", self.all_layers.emit)):
             b = QPushButton(icon(ico), text)
             b.clicked.connect(lambda _c=False, fn=fn: fn())
-            right.addWidget(b)
-        right.addWidget(hint(T("Taste anklicken, um ihre Farbe zu wählen. Geschrieben wird mit „Anwenden“. "
-                               "Das Licht ändert sich dann sofort.")))
+            row.addWidget(b)
+        right.addLayout(row)
+        right.addWidget(hint(T("Tasten anklicken oder darüberziehen zum Einfärben, Rechtsklick übernimmt die Farbe "
+                               "einer Taste. Geschrieben wird erst mit „Anwenden“.")))
         right.addWidget(hint(T("Jede Ebene (unten wählbar) hat ihr eigenes Licht. Nach dem Schreiben zeigt das "
                                "Makropad die hier gewählte Ebene, auch wenn eine andere aktiv ist. Einmal die "
                                "Ebene umschalten, dann stimmt die Anzeige.")))
         right.addStretch()
         lay.addLayout(right, 1)
+        self.fill_swatches()
+        self.set_brush(self.brush)
 
     def set_rotation(self, rotation):
         for i, b in enumerate(self.tiles):
@@ -1800,27 +1862,111 @@ class LightTab(QWidget):
     def show_light(self, mode, colors):
         self.mode, self.colors = mode, [tuple(x) for x in colors]
         self.mode_box.setCurrentIndex(self.mode_box.findData(mode))
-        for b, (r, g, bl) in zip(self.tiles, self.colors):
-            text = "#000000" if r * 299 + g * 587 + bl * 114 > 128000 else "#ffffff"
-            b.setStyleSheet(f"QToolButton {{ background: rgb({r},{g},{bl}); color: {text}; "
-                            "border: 1px solid palette(mid); border-radius: 6px; }")
+        for b, rgb in zip(self.tiles, self.colors):
+            b.setStyleSheet(swatch_style(rgb, 6))
 
     def emit(self, mode, colors):
         self.changed.emit(mode, list(colors))
+
+    # -- painting
+    def eventFilter(self, tile, event):
+        kind = event.type()
+        if tile in self.tiles and kind in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick):
+            if event.button() == Qt.MouseButton.RightButton:
+                self.set_brush(self.colors[self.tiles.index(tile)])
+            elif event.button() == Qt.MouseButton.LeftButton:
+                self._painting = True
+                self.paint(self.tiles.index(tile))
+            return True
+        if tile in self.tiles and kind == QEvent.Type.MouseMove and self._painting:
+            # looked up inside the key field only: global positions are unreliable on Wayland
+            under = tile.parentWidget().childAt(tile.mapToParent(event.position().toPoint()))
+            if under in self.tiles:
+                self.paint(self.tiles.index(under))
+            return True
+        if tile in self.tiles and kind == QEvent.Type.MouseButtonRelease:
+            self._painting = False
+            return True
+        if kind == QEvent.Type.KeyRelease and tile in self.tiles and event.key() == Qt.Key.Key_Space:
+            self.paint(self.tiles.index(tile))
+            return True
+        return super().eventFilter(tile, event)
+
+    def paint(self, i):
+        if self.colors[i] == self.brush:
+            return
+        self.remember(self.brush)
+        self.emit(self.mode, self.colors[:i] + [self.brush] + self.colors[i + 1:])
+
+    def fill(self):
+        if any(x != self.brush for x in self.colors):
+            self.remember(self.brush)
+            self.emit(self.mode, [self.brush] * c.N_LEDS)
+
+    # -- the brush, favourites and recent colours
+    def set_brush(self, rgb):
+        self.brush = tuple(rgb)
+        save_setting("light_brush", rgb_hex(self.brush))
+        self.brush_button.setStyleSheet(swatch_style(self.brush, 6))
+        self.mark_swatches()
 
     def _ask(self, start):
         col = QColorDialog.getColor(QColor(*start), self, T("Farbe wählen"))
         return (col.red(), col.green(), col.blue()) if col.isValid() else None
 
-    def pick(self, i):
-        rgb = self._ask(self.colors[i])
+    def choose_brush(self):
+        rgb = self._ask(self.brush)
         if rgb:
-            self.emit(self.mode, self.colors[:i] + [rgb] + self.colors[i + 1:])
+            self.set_brush(rgb)
 
-    def pick_all(self):
-        rgb = self._ask(self.colors[0])
-        if rgb:
-            self.emit(self.mode, [rgb] * c.N_LEDS)
+    def add_favorite(self):
+        if self.brush not in self.favorites:
+            self.favorites = (self.favorites + [self.brush])[-self.MAX_FAVORITES:]
+            self._save_colours("favorites")
+
+    def remove_favorite(self, rgb):
+        self.favorites = [x for x in self.favorites if x != rgb]
+        self._save_colours("favorites")
+
+    def remember(self, rgb):
+        if self.recent[:1] != [rgb]:
+            self.recent = ([rgb] + [x for x in self.recent if x != rgb])[:self.MAX_RECENT]
+            self._save_colours("recent")
+
+    def _save_colours(self, name):
+        save_setting("light_" + name, [rgb_hex(x) for x in getattr(self, name)])
+        self.fill_swatches()
+
+    def fill_swatches(self):
+        for name, grid in self.swatches.items():
+            while grid.count():
+                widget = grid.takeAt(0).widget()
+                widget.hide()
+                widget.deleteLater()
+            colours = getattr(self, name)
+            for n, rgb in enumerate(colours):
+                b = QToolButton()
+                b.setFixedSize(28, 28)
+                b.rgb = rgb
+                b.setToolTip(rgb_hex(rgb) + ("\n" + T("Rechtsklick: aus den Favoriten entfernen")
+                                             if name == "favorites" else ""))
+                b.clicked.connect(lambda _c=False, rgb=rgb: self.set_brush(rgb))
+                if name == "favorites":
+                    b.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+                    b.customContextMenuRequested.connect(lambda _p, rgb=rgb: self.remove_favorite(rgb))
+                grid.addWidget(b, n // self.PER_ROW, n % self.PER_ROW)
+            if not colours:                                 # keeps the height, so nothing jumps later
+                empty = QLabel("–")
+                empty.setFixedHeight(28)
+                grid.addWidget(empty, 0, 0)
+        self.mark_swatches()
+
+    def mark_swatches(self):
+        for grid in getattr(self, "swatches", {}).values():
+            for n in range(grid.count()):
+                b = grid.itemAt(n).widget()
+                if hasattr(b, "rgb"):
+                    b.setStyleSheet(swatch_style(b.rgb, 5, b.rgb == self.brush))
 
 
 # ---------------------------------------------------------------- small helpers and dialogs

@@ -37,7 +37,8 @@ The device: [VBESTLIFE macropad on Amazon](https://www.amazon.de/dp/B0GLGPLB7F)
 - Reads the current assignment from the macropad, shows unwritten changes, writes only what changed
 - Backup before every write, restore, export / import
 - Key test: shows what a pressed key sends
-- Lighting: colour per key and effect per layer, changes right away
+- Lighting: effect per layer and colour per key: choose a colour, then click or drag over keys to paint
+  them (right click picks up a colour); favourites and recently used colours; changes show right after *Apply*
 - Compact window; changes are written with *Apply*
 - Start programs, web pages, folders or your own commands with a key (KDE)
 - Undo / redo (Ctrl+Z, Ctrl+Shift+Z) for changes that are not written yet
