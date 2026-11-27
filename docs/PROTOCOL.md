@@ -57,6 +57,11 @@ kind byte; the device keeps the old count and entries (measured on firmware 11).
 | 1    | keyboard  | 1   | n     | sequence of HID usages; a modifier is its own entry `F1..F8`  |
 | 2    | media     | 1   | 2     | consumer usage, low byte (entry 0), high byte (entry 1)        |
 | 3    | mouse     | 1   | 4     | entry 0 modifier (`F1` Ctrl, `F2` Shift, `F3` Alt, or 0), entry 1 buttons (1 left, 2 right, 4 middle), entry 2 dx **(unverified)**, entry 3 dy **(unverified)**, entry 4 wheel (signed byte, +1 up, −1 down) |
+| 3    | gesture **(unverified)** | 4 | 4 | entry 0 gesture: 1 "Like", 2 swipe left, 3 swipe right, 4 swipe up, 5 swipe down |
+| 5    | key sequence with delays **(unverified)** | 1 | n | like kind 1, with one pause per entry |
+| 8    | lighting **(unverified)** | – | – | on firmware ≥ 10 the lighting itself goes through `03 FE B0` (see below) |
+
+For kind 3, entries 2 and 3 (dx/dy) are probably unused; modifier, buttons and wheel are enough.
 
 Modifier entries: `F1` Ctrl, `F2` Shift, `F3` Alt, `F4` Win, `F5` right Ctrl, `F6` right Shift,
 `F7` right Alt, `F8` right Win. `Ctrl+C` is the two entries `F1, 06`; a capital letter is `F2` +
@@ -98,6 +103,15 @@ after it has been powered up again. A commit for key bindings sent *before* the 
 2. Once at the end: `03 FD FE FF`, then wait 200 ms.
 3. Read the layer back and compare.
 
+## Commands that must not be sent
+
+Not tested on the device **(unverified)**:
+
+| Bytes            | Effect                                                                          |
+|------------------|---------------------------------------------------------------------------------|
+| `03 EF EF`       | starts the firmware update (bootloader)                                         |
+| `03 FC FC a b c` | switches the device type / key layout; can leave the device with the wrong layout |
+
 ## Open points
 
-- Meaning of `kind` 5 and 8.
+- Confirm kinds 5 and 8 and the gesture binding on the device.
