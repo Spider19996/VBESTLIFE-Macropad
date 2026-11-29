@@ -9,7 +9,8 @@
 
 struct mp_rec mp_keys[MP_LAYERS][MP_KEYS];
 struct mp_rec mp_button[MP_LAYERS];
-u8 mp_layer, mp_layer_mask = 7;
+u8 mp_layer;
+u16 mp_layer_mask = 7;
 u8 mp_settings[MP_SET_COUNT];
 struct fake_port fake_porta, fake_portb;
 struct fake_usb fake_usb1;
@@ -26,6 +27,8 @@ void gpio_set_die(u32 p, u32 v) {}
 void gpio_set_direction(u32 p, u32 v) {}
 void gpio_set_pull_up(u32 p, u32 v) {}
 void gpio_set_pull_down(u32 p, u32 v) {}
+int gpio_set_hd(u32 p, int v) { return 0; }
+u32 gpio_set_hd0(u32 p, u32 v) { return 0; }
 void gpio_direction_output(u32 p, u32 v) {}
 void usb1_iomode(int v) {}
 void gpio_set_output_value(u32 pin, u32 value)
@@ -64,6 +67,7 @@ int syscfg_write(u16 id, const void *b, u16 n)
     flash_len[id] = n;
     return n;
 }
+int mp_cfg_write(u16 id, void *b, u16 n) { return syscfg_write(id, b, n); }
 int usr_timer_add(void *p, void (*f)(void *), u32 ms, u8 prio) { return 0; }
 int mp_usb_send_keyboard(const u8 *r) { say("k%02x.%02x ", r[0], r[2]); return 1; }
 int mp_usb_send_mouse(const u8 *r) { say("m%d.%d ", r[0], r[3]); return 1; }

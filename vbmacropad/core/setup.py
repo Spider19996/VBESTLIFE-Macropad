@@ -9,11 +9,11 @@ from dataclasses import dataclass, field
 from vbmacropad.core import config, extras
 from vbmacropad.core.actions import Action
 from vbmacropad.core.constants import POOL_SIZE, ANIM_NUMBERS, FX_BASE, FX_FIELDS, LIGHT_MODES, LIGHT_NUMBERS, N_KEYS, N_LEDS
-from vbmacropad.core.constants import SETTING_IDLE_SECONDS, SETTING_KNOBS, SETTING_LAYER_RGB
+from vbmacropad.core.constants import MAX_LAYERS, SETTING_IDLE_SECONDS, SETTING_KNOBS, SETTING_LAYER_RGB
 
 # every setting the custom firmware stores on the macropad (numbers of the setting command)
 DEVICE_SETTINGS = tuple(sorted({SETTING_IDLE_SECONDS, SETTING_KNOBS, *LIGHT_NUMBERS.values(), *ANIM_NUMBERS.values(),
-                                *range(SETTING_LAYER_RGB, SETTING_LAYER_RGB + 24)}))
+                                *range(SETTING_LAYER_RGB, SETTING_LAYER_RGB + 3 * MAX_LAYERS)}))
 EFFECT_SETTINGS = tuple(FX_BASE + mode * 8 + nr for mode in LIGHT_MODES for nr in sorted(FX_FIELDS.values()))
 
 

@@ -58,7 +58,7 @@ OUTPUT_COLORS = ((0, 255, 60), (255, 160, 0), (255, 0, 0))
 MIC_COLORS = ((0, 90, 255), (170, 0, 255), (255, 0, 0))
 
 
-def bar_colors(percent, muted, colors=OUTPUT_COLORS):
+def bar_colors(percent, muted, colors=OUTPUT_COLORS, mute_rgb=(255, 200, 0)):
     """{key: (r, g, b)} of the volume bar; all 16 keys so that the light effect does not shine through."""
     lit = 0 if muted or percent <= 0 else max(1, min(16, round(percent * 16 / 100)))
     out = {}
@@ -66,7 +66,7 @@ def bar_colors(percent, muted, colors=OUTPUT_COLORS):
         on = i < lit
         out[key] = colors[2 if i >= 12 else 1 if i >= 8 else 0] if on else (0, 0, 0)
     if muted:
-        out = {key: (60, 0, 0) for key in BAR_ORDER}
+        out = {key: tuple(mute_rgb) for key in BAR_ORDER}
     return out
 
 
@@ -80,9 +80,11 @@ def wanted_colors(opts, muted, bar):
     return out
 
 
-DEFAULTS = {"mic": "off", "mic_key": 16, "mic_rgb": [255, 0, 0], "volume_bar": False, "mic_bar": False}
-# option name -> (reads the volume, colours of its bar)
-BARS = {"volume_bar": (lambda: volume(), OUTPUT_COLORS), "mic_bar": (lambda: mic_volume(), MIC_COLORS)}
+DEFAULTS = {"mic": "off", "mic_key": 16, "mic_rgb": [255, 0, 0], "volume_bar": False, "mic_bar": False,
+            "volume_mute_rgb": [255, 200, 0], "mic_mute_bar_rgb": [255, 0, 0]}
+# option name -> (reads the volume, colours of its bar, option with the colour while muted)
+BARS = {"volume_bar": (lambda: volume(), OUTPUT_COLORS, "volume_mute_rgb"),
+        "mic_bar": (lambda: mic_volume(), MIC_COLORS, "mic_mute_bar_rgb")}
 
 
 class LiveController(QObject):
@@ -129,7 +131,7 @@ class LiveController(QObject):
             env.insert("LC_ALL", "C")
             self.events.setProcessEnvironment(env)
             self.events.start("pactl", ["subscribe"])
-            self.last = {name: read() for name, (read, _) in BARS.items() if self.opts[name]}
+            self.last = {name: read() for name, (read, _, _m) in BARS.items() if self.opts[name]}
         elif not want and self.events is not None:
             proc, self.events = self.events, None
             proc.kill()
@@ -146,12 +148,12 @@ class LiveController(QObject):
             return
         now = time.monotonic()
         muted = bool(mic_muted()) if self.opts["mic"] != "off" else False
-        for name, (read, colors) in BARS.items():
+        for name, (read, colors, mute_option) in BARS.items():
             if not self.opts[name]:
                 continue
             current, before = read(), self.last.get(name)
             if current and before and current != before:
-                self.bar, self.bar_until = bar_colors(*current, colors), now + BAR_TIME
+                self.bar, self.bar_until = bar_colors(*current, colors, self.opts[mute_option]), now + BAR_TIME
             self.last[name] = current or before
         if self.bar and now >= self.bar_until:
             self.bar = None
@@ -224,16 +226,22 @@ class LightSettingsDialog(QDialog):
         self.bar = QCheckBox(T("Lautstärke als Balken zeigen, wenn sie sich ändert"))
         self.bar.setChecked(opts["volume_bar"])
         form.addRow(self.bar)
+        self.volume_mute_color = color_button(opts["volume_mute_rgb"],
+                                              lambda v: controller.set_option("volume_mute_rgb", list(v)), self)
+        form.addRow(T("Farbe bei Ton stumm:"), self.volume_mute_color)
         self.mic_bar = QCheckBox(T("Mikrofonlautstärke als Balken zeigen (Blau/Violett)"))
         self.mic_bar.setChecked(opts["mic_bar"])
-        self.mic_bar.clicked.connect(lambda on: controller.set_option("mic_bar", on))
+        self.mic_bar.clicked.connect(lambda on: (controller.set_option("mic_bar", on), self.update_rows()))
         form.addRow(self.mic_bar)
+        self.mic_mute_bar_color = color_button(opts["mic_mute_bar_rgb"],
+                                               lambda v: controller.set_option("mic_mute_bar_rgb", list(v)), self)
+        form.addRow(T("Farbe bei Mikrofon stumm (Balken):"), self.mic_mute_bar_color)
         root.addWidget(box)
         self.live_form = form
         self.mic.activated.connect(lambda _i: (controller.set_option("mic", self.mic.currentData()),
                                                self.update_rows()))
         self.mic_key.valueChanged.connect(lambda v: controller.set_option("mic_key", v))
-        self.bar.clicked.connect(lambda on: controller.set_option("volume_bar", on))
+        self.bar.clicked.connect(lambda on: (controller.set_option("volume_bar", on), self.update_rows()))
 
         box = QGroupBox(T("Im Makropad (wird mit „Anwenden“ geschrieben)"))
         form = QFormLayout(box)
@@ -250,6 +258,16 @@ class LightSettingsDialog(QDialog):
             spin.setKeyboardTracking(False)
             spin.valueChanged.connect(lambda v, n=name, f=scale: self.store(n, round(v / f)))
             form.addRow(T(label), spin)
+        if c.LIGHT_NUMBERS["indicator"] in found:          # firmware from v4 on
+            self.indicator = QComboBox()
+            for _key, text in c.INDICATOR_MODES:
+                self.indicator.addItem(T(text))
+            self.indicator.setCurrentIndex(min(values["indicator"], len(c.INDICATOR_MODES) - 1))
+            self.indicator.setToolTip(T("Die drei LEDs zeigen die aktive Ebene in ihrer Farbe. Ohne gedrückte "
+                                        "Ebenentaste bekommen sie normalerweise keinen Strom; „dauerhaft“ "
+                                        "versucht, sie trotzdem zu versorgen."))
+            self.indicator.activated.connect(lambda i: self.store("indicator", i))
+            form.addRow(T("Ebenen-LEDs:"), self.indicator)
         root.addWidget(box)
 
         row = QHBoxLayout()
@@ -264,7 +282,9 @@ class LightSettingsDialog(QDialog):
 
     def update_rows(self):
         mode = self.mic.currentData()
-        for widget, show in ((self.mic_key, mode == "key"), (self.mic_color, mode != "off")):
+        for widget, show in ((self.mic_key, mode == "key"), (self.mic_color, mode != "off"),
+                             (self.volume_mute_color, self.bar.isChecked()),
+                             (self.mic_mute_bar_color, self.mic_bar.isChecked())):
             widget.setVisible(show)
             self.live_form.labelForField(widget).setVisible(show)
         self.adjustSize()

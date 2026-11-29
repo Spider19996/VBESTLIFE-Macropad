@@ -9,7 +9,7 @@
 
 /* ---- Geraet ------------------------------------------------------------ */
 #define MP_KEYS             25      /* Tasten-IDs 1..25: 16 Tasten, 3 Knoepfe x 3 */
-#define MP_LAYERS           8       /* 1..3 gibt es immer, 4..8 sind die zusaetzlichen */
+#define MP_LAYERS           9       /* 1..3 gibt es immer, 4..9 sind die zusaetzlichen (9 = 3 Runden der 3 Ebenen-LEDs) */
 #define MP_LEDS             16
 #define MP_REC_LEN          58      /* Datensatz einer Taste: key, kind, sub, count, 18 x 3 */
 #define MP_MAX_ENTRIES      18
@@ -99,13 +99,17 @@ enum {
 #define MP_CFG_LIGHT_MODE   4       /* 3 Bytes, Modus je Ebene */
 #define MP_CFG_LAYER1       6       /* Ebene n: IDs 6+4n .. 9+4n (464, 464, 464, 58 Bytes) */
 #define MP_CFG_COLORS       18      /* 144 Bytes: Ebenen 1..3 x 16 x R, G, B */
-#define MP_CFG_LAYER4       19      /* Ebenen 4..8: IDs 19+4(n-4) .. 22+4(n-4), Aufteilung wie oben */
+#define MP_CFG_LAYER4       19      /* Ebenen 4..8: IDs 19+4(n-4) .. 22+4(n-4); Ebene 9 liegt mit in denen der Ebene 8 */
 #define MP_CFG_COLORS_EXT   39      /* 240 Bytes: Farben der Ebenen 4..8 */
 #define MP_CFG_MODES_EXT    40      /* 5 Bytes: Lichtmodus der Ebenen 4..8 */
-#define MP_CFG_LAYER_MASK   41      /* 1 Byte: Bit n = Ebene n+1 eingeschaltet */
+#define MP_CFG_LAYER_MASK   41      /* 2 Bytes (bis v23: 1): Bit n = Ebene n+1 eingeschaltet */
 #define MP_CFG_BUTTON       48      /* 8 Datensaetze: Belegung der Ebenentaste je Ebene (464 Bytes) */
 #define MP_CFG_EFFECTS      49      /* MP_LIGHT_COUNT x MP_FX_COUNT Bytes: Einstellungen je Effekt */
-#define MP_CFG_SETTINGS     43      /* MP_SET_COUNT Bytes: allgemeine Einstellungen */
+#define MP_CFG_SETTINGS     43      /* MP_SET_STORED Bytes: allgemeine Einstellungen 0..39 */
+#define MP_CFG_SETTINGS2    44      /* 62 Bytes: Einstellungen 40..43, dann die Ebenentaste der Ebene 9 (bis v23:
+                                     * 1 Byte = Ebenen-LEDs) */
+#define MP_SET_STORED       40
+int mp_cfg_write(u16 id, void *buf, u16 len);   /* syscfg_write, bei "voll" nach Aufraeumen ein zweites Mal */
 
 /* ---- Einstellungen, ohne Flashen aenderbar (03 F8) ---------------------- */
 enum {
@@ -124,8 +128,9 @@ enum {
     MP_SET_FLASH,                   /* Ebenenfarbe beim Wechsel zeigen, in 0,1 s (0 = aus) */
     MP_SET_SPEED,                   /* Tempo der Lichteffekte: 1..10 (0 = 5, wie bisher) */
     MP_SET_IDLE,                    /* LEDs aus nach so vielen Minuten ohne Eingabe (0 = nie) */
-    MP_SET_LAYER_RGB = 16,          /* 8 x R, G, B: Farbe je Ebene */
-    MP_SET_COUNT = 40
+    MP_SET_LAYER_RGB = 16,          /* 9 x R, G, B: Farbe je Ebene (16..42) */
+    MP_SET_INDICATOR = 43,          /* Ebenen-LEDs: 0 beim Halten der Ebenentaste, 1 aus, 2 dauerhaft (Versuch) */
+    MP_SET_COUNT = 44
 };
 extern u8 mp_settings[MP_SET_COUNT];
 extern u8 mp_fx[][MP_FX_COUNT];      /* je Effekt */
@@ -135,7 +140,7 @@ extern struct mp_rec mp_keys[MP_LAYERS][MP_KEYS];
 extern u8 mp_light_mode[MP_LAYERS];
 extern u8 mp_colors[MP_LAYERS][MP_LEDS][3];
 extern u8 mp_layer;                 /* aktive Ebene 0..7 */
-extern u8 mp_layer_mask;            /* eingeschaltete Ebenen, nie 0 */
+extern u16 mp_layer_mask;           /* eingeschaltete Ebenen, nie 0 */
 extern struct mp_rec mp_button[MP_LAYERS];  /* Ebenentaste */
 
 /* macropad_config.c */

@@ -330,7 +330,7 @@ def main():
     s.add_argument("--seconds", type=int, default=0, help="switch off after N seconds (0 = stays)")
     s.set_defaults(fn=cmd_led)
     s = sub.add_parser("button", help="what the layer button does (needs firmware support)")
-    s.add_argument("layer", nargs="?", help="1..8 or all")
+    s.add_argument("layer", nargs="?", help="1..9 or all")
     s.add_argument("action", nargs="?", help="e.g. layer:next, layer:2, layer:hold:3, media:mute, keys:ctrl+c")
     s.add_argument("--apply", action="store_true")
     s.set_defaults(fn=cmd_button)

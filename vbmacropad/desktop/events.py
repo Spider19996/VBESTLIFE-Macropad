@@ -1,6 +1,6 @@
 """Switch layers on events (no Qt): detection of the events and the rules that decide the layer.
 
-A rule is {"event": name, "value": text, "layer": 1..8}. The first rule of the list whose event is
+A rule is {"event": name, "value": text, "layer": 1..9}. The first rule of the list whose event is
 happening wins. When no rule applies any more, the macropad goes back to the layer it had before (or to a
 fixed default layer). The layer is only switched when the winning rule changes, so switching by hand stays
 in effect until something happens again.

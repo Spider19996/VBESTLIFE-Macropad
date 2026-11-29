@@ -43,7 +43,13 @@ def run():
     changed = old_paths()
     commands = []
     if any(f.endswith("-audio.desktop") for f in changed):
-        commands.append(["kbuildsycoca6"])
+        # KDE keeps the old commands in memory until the entry is registered anew: a rebuilt cache is not enough
+        from vbmacropad.desktop import kde
+        try:
+            kde.install(kde.load())
+        except (OSError, subprocess.SubprocessError) as e:
+            log.warning("KDE: %s", e)
+            commands.append(["kbuildsycoca6"])
     if any(f.endswith(".service") for f in changed):
         commands.append(["systemctl", "--user", "daemon-reload"])
     if any(f.endswith("autostart/vbestlife-macropad.desktop") for f in changed):

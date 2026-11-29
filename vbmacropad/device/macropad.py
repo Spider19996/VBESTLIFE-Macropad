@@ -195,10 +195,10 @@ class Macropad:
         `switch_to` or enabling the layers in `mask`. Only firmware with this extension answers, else None."""
         if switch_to is not None and not 1 <= switch_to <= MAX_LAYERS:
             raise ValueError(switch_to)
-        if mask is not None and not 1 <= mask <= 0xFF:
+        if mask is not None and not 1 <= mask < 1 << MAX_LAYERS:
             raise ValueError(mask)
         self._drain()
-        self.send([CMD_LAYER, 0xFE, mask] if mask is not None else [CMD_LAYER, switch_to or 0])
+        self.send([CMD_LAYER, 0xFE, mask & 0xFF, mask >> 8] if mask is not None else [CMD_LAYER, switch_to or 0])
         try:
             r = self.receive(CMD_LAYER, timeout=0.3)
         except DeviceError:
@@ -206,7 +206,8 @@ class Macropad:
         if not 1 <= r[2] <= MAX_LAYERS:
             return None
         count = r[3] if BASE_LAYERS <= r[3] <= MAX_LAYERS else BASE_LAYERS
-        return r[2], count, r[4] or (1 << count) - 1
+        mask = r[4] | (r[6] << 8 if count > 8 else 0)       # the high byte from firmware v24 on
+        return r[2], count, mask or (1 << count) - 1
 
     def setting(self, number, value=None):
         """A setting stored on the macropad (needs firmware support): read it, or store `value`.
@@ -216,9 +217,13 @@ class Macropad:
         self._drain()
         self.send([CMD_SETTING, 0, number] if value is None else [CMD_SETTING, 1, number, value])
         try:
-            r = self.receive(CMD_SETTING, timeout=0.6)       # storing takes a moment
+            # storing can take a while: the firmware writes the flash (sometimes erasing a block) and reads it back
+            r = self.receive(CMD_SETTING, timeout=0.6 if value is None else 3.0)
         except DeviceError:
-            return None
+            if value is None:
+                return None
+            time.sleep(0.2)                         # no answer in time: look what is stored now
+            return self.setting(number)
         return r[3] if r[2] == number and r[4] else None
 
     def build_number(self):
@@ -282,17 +287,20 @@ class Macropad:
         self.send([CMD_SETTING, 2, 0])
 
     def light_settings(self):
-        """{"bright", "flash", "speed", "idle", "colors": 8 x (r, g, b)} or None without firmware support."""
+        """{"bright", "flash", "speed", "idle", "indicator", "colors": [(r, g, b) per layer]} or None without firmware
+        support. Firmware before v24 knows only 8 layer colours and no "indicator"."""
         out = {}
         for name, number in LIGHT_NUMBERS.items():
             value = self.setting(number)
-            if value is None:
+            if value is None and name != "indicator":
                 return None
-            out[name] = value
-        flat = [self.setting(SETTING_LAYER_RGB + i) for i in range(24)]
-        if None in flat:
+            if value is not None:
+                out[name] = value
+        flat = [self.setting(SETTING_LAYER_RGB + i) for i in range(3 * MAX_LAYERS)]
+        if None in flat[:24]:
             return None
-        out["colors"] = [tuple(flat[i:i + 3]) for i in range(0, 24, 3)]
+        flat = flat[:24] if None in flat else flat
+        out["colors"] = [tuple(flat[i:i + 3]) for i in range(0, len(flat), 3)]
         return out
 
     def fx_settings(self, mode):

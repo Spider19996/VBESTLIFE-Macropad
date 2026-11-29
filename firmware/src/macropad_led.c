@@ -2,12 +2,16 @@
  * Makropad: 16 RGB-LEDs (WS2812-artig) an PA5 ueber LEDC0.
  * LED-Timing: TIX 0x17060617, RSTX 20000 << 8, Takt 42 ns.
  * LED-Nummer = Tasten-ID - 1, Raster 4 x 4 zeilenweise. Puffer in der Reihenfolge G, R, B.
+ * Ebenen-Anzeige: 3 RGB-LEDs derselben Art an PA9 ueber LEDC1 (ind_kick). Versorgt aus der Ladeschaltung des
+ * Chips, nur solange die Ebenentaste gedrueckt ist; darum jede Millisekunde neu gesendet.
  */
 #include "system/includes.h"
 #include "app_config.h"
 #include "asm/ledc.h"
 #include "macropad.h"
 #include "asm/power_interface.h"
+#include "asm/power/p33.h"
+#include "asm/charge.h"
 #include "asm/gpio.h"
 
 #if CONFIG_APP_MACROPAD
@@ -31,6 +35,30 @@ static const struct ledc_platform_data mp_ledc = {
     .t_rest_cnt = 20000,
     .cbfun = NULL,
 };
+
+/* Ebenen-Anzeige an PA9 ueber LEDC1: gleiches Timing wie die Tasten, Pause 300 us */
+static const struct ledc_platform_data ind_ledc = {
+    .index = 1,
+    .port = IO_PORTA_09,
+    .idle_level = 0,
+    .out_inv = 0,
+    .bit_inv = 1,
+    .t_unit = t_42ns,
+    .t1h_cnt = 24,
+    .t1l_cnt = 7,
+    .t0h_cnt = 7,
+    .t0l_cnt = 24,
+    .t_rest_cnt = 7200,
+    .cbfun = NULL,
+};
+
+#define IND_LEDS 3
+/* G, R, B. Zwei Bilder im Wechsel: Blau braucht die hoechste Spannung und geht aus, sobald an der schwachen
+   Versorgung eine weitere Farbe Strom zieht. Mischfarben mit Blau werden darum aufgeteilt (A: Rot/Gruen, B: Blau)
+   und jede Millisekunde abwechselnd gesendet; das Auge mischt sie wieder. */
+#define IND_ROW 12                      /* IND_LEDS * 3, auf 4 Bytes aufgerundet: jedes Bild liegt fuer den DMA ausgerichtet */
+static u8 ind_out[2][IND_ROW] __attribute__((aligned(4)));
+static volatile u8 ind_split;           /* 1 = A und B abwechselnd, 0 = nur A */
 
 static u8 buf[MP_LEDS * 3];             /* G, R, B */
 static u8 show;                         /* angezeigte Ebene (letzte Lichtnachricht oder Ebenenwechsel) */
@@ -456,6 +484,51 @@ static void out_set(int led, int r, int g, int b)
     out[led * 3 + 2] = b;
 }
 
+/*
+ * Ebenen-Anzeige: Ebene 1, 2, 3 = LED 1, 2, 3; ab Ebene 4 wieder von vorn (4 = LED 1 ...). Die LED leuchtet in der
+ * Farbe der Ebene, die anderen sind aus. Gesendet wird jede Millisekunde (ind_kick): die LEDs sind ohne gedrueckte
+ * Ebenentaste stromlos und brauchen nach jedem Einschalten neue Daten.
+ */
+static void ind_flush(int bright)
+{
+    const u8 *c = &mp_settings[MP_SET_LAYER_RGB + 3 * (mp_layer < MP_LAYERS ? mp_layer : 0)];
+    u8 next[2][IND_ROW];
+    memset(next, 0, sizeof(next));
+    u8 split = 0;
+    if (mp_settings[MP_SET_INDICATOR] != 1) {          /* 1 = abgeschaltet */
+        int at = (mp_layer % IND_LEDS) * 3;
+        u8 g = c[1] * bright / 100, r = c[0] * bright / 100, b = c[2] * bright / 100;
+        split = b && (r || g);
+        next[0][at + 0] = g;
+        next[0][at + 1] = r;
+        next[0][at + 2] = split ? 0 : b;
+        next[1][at + 2] = b;
+    }
+    memcpy(ind_out, next, sizeof(ind_out));
+    ind_split = split;
+}
+
+/* jede Millisekunde (Zeitgeber-Interrupt): LEDC1 neu starten, sobald die vorige Ausgabe fertig ist; wartet nie.
+   Die Hardware erzeugt das Timing selbst, andere Interrupts koennen es nicht stoeren. */
+static u8 ind_started;
+
+AT_VOLATILE_RAM_CODE
+static void ind_kick(void *priv)
+{
+    if (ind_started && !(JL_LEDC1->CON & BIT(7))) {
+        return;                                         /* sendet noch */
+    }
+    static u8 frame;
+    frame = ind_split ? !frame : 0;
+    JL_LEDC1->CON |= BIT(6);                            /* Fertig-Merker loeschen */
+    JL_LEDC1->ADR = (u32)ind_out[frame];
+    JL_LEDC1->FD = IND_LEDS * 3 * 8;
+    JL_LEDC1->LP = 0;
+    JL_LEDC1->CON &= ~BIT(5);                           /* ohne Interrupt */
+    JL_LEDC1->CON |= BIT(0);
+    ind_started = 1;
+}
+
 /* Endbild zusammensetzen: Effekt oder Ebenenanzeige, Ruhezustand, Helligkeit, darueber die Farben vom PC */
 static void led_flush(void)
 {
@@ -500,11 +573,21 @@ static void led_flush(void)
         memcpy(sent, out, sizeof(out));
         ledc_send_rgbbuf(0, sent, MP_LEDS, 0);
     }
+    ind_flush(bright);
 }
 
 void mp_led_init(void)
 {
     ledc_init(&mp_ledc);
+    /* Die Ebenen-LEDs bekommen ihren Strom (ueber die Ebenentaste) aus dem Ausgang der Ladeschaltung des Chips.
+       Ohne sie kommt dort nur eine Restspannung an: genug fuer Rot, kaum fuer Gruen, nicht fuer Blau. Ein Akku ist
+       nicht verbaut; die Ladeschaltung dient hier nur als Versorgung. Ihre Stromgrenze muss fuer mehrere Farben
+       zugleich reichen (je Farbe etwa 12 mA): mit der kleinsten Stufe (20 mA) wird z. B. Pink nur rot. */
+    CHARGE_FULL_V_SEL(CHARGE_FULL_V_4222);
+    CHARGE_mA_SEL(CHARGE_mA_180);
+    CHARGE_EN(1);
+    ledc_init(&ind_ledc);
+    usr_timer_add(NULL, ind_kick, 1, 1);
     mp_led_show_layer(mp_layer);
     if (mp_settings[MP_SET_BOOT_ANIM]) {
         mp_led_start_anim();

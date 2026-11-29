@@ -64,7 +64,7 @@ class LayersTab:
             name.editingFinished.connect(lambda n=n, edit=name: self.rename_layer(n, edit.text()))
             color = QToolButton()
             color.setFixedSize(44, 24)
-            color.setToolTip(T("Farbe, in der das Makropad diese Ebene beim Wechsel zeigt"))
+            color.setToolTip(T("Farbe dieser Ebene: beim Wechsel auf den Tasten und beim Halten der Ebenentaste auf der Ebenen-LED."))
             color.clicked.connect(lambda _c=False, n=n: self.pick_layer_color(n))
             use = QPushButton(T("Aktivieren"))
             use.clicked.connect(lambda _c=False, n=n: self.query_active(n))

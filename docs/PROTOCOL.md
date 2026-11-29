@@ -110,16 +110,16 @@ after it has been powered up again. A commit for key bindings sent *before* the 
 Everything above works with both firmwares. The custom firmware in [`firmware/`](../firmware) adds the
 following. A program tells the two apart by sending `03 F6 00`: only the custom firmware answers.
 
-Differences: up to **8 layers** (`layer` = 1..8, lighting 0..7); key ID **26** is the layer button, which can
+Differences: up to **9 layers** (`layer` = 1..9, lighting 0..8); key ID **26** is the layer button, which can
 be bound like a key (`03 FA 1A 00 layer` reads 26 records, the last one is the button); kind `0x10` is a
-layer function (`sub` 1 next, 2 previous, 3 go to, 4 while held; the target layer 1..8 is the value of
+layer function (`sub` 1 next, 2 previous, 3 go to, 4 while held; the target layer 1..9 is the value of
 entry 0); lighting modes 6..13 (breathing, ripple, highlight, twinkle, comet, rain, colour cycle, heat map).
 
 | Bytes | Meaning |
 |---|---|
-| `03 F6 00` | ask; answer `03 F6 active count mask version` (mask: bit n = layer n+1 enabled) |
-| `03 F6 n` | switch to layer `n` (1..8), same answer; also sent by the macropad when the layer changes |
-| `03 F6 FE mask` | enable and disable layers, at least one |
+| `03 F6 00` | ask; answer `03 F6 active count mask version mask_high` (mask: bit n = layer n+1 enabled; `mask_high` = layer 9, from v24 on) |
+| `03 F6 n` | switch to layer `n` (1..9), same answer; also sent by the macropad when the layer changes |
+| `03 F6 FE mask mask_high` | enable and disable layers, at least one |
 | `03 F7 01 seconds` | report key presses for this long (0 = stop): `03 F7 key pressed layer` |
 | `03 F8 00 nr` | read a setting; answer `03 F8 nr value ok` |
 | `03 F8 01 nr value` | store a setting, same answer (`ok` = read back from flash) |
@@ -139,14 +139,20 @@ entry 0); lighting modes 6..13 (breathing, ripple, highlight, twinkle, comet, ra
 | 6 | seconds of the pause time, stored as 100 + s (other values count as 0) |
 | 7 | knobs, stored as 100 + reversed (bit per knob) + 8 x acceleration 0..3 |
 | 12..15 | brightness (%), layer colour on switching (0.1 s), effect speed 1..10, LEDs off after minutes (0 = never) |
-| 16..39 | colour of each of the 8 layers, `R G B` |
+| 16..42 | colour of each of the 9 layers, `R G B` (firmware before v24: 16..39, 8 layers) |
+| 43 | layer LEDs: 0 shown while the layer key is held, 1 off, 2 always (experimental: PB4 is driven high) |
 | 64..175 | per effect: 64 + mode x 8 + field (speed, size, brightness, colour mode, R, G, B, reverse); 0 = default |
 
 ### System information (`03 F5`)
 
-Answer `03 F5 02` followed by seven 32 bit numbers, low byte first: total RAM, size of the heap, free memory
-pages, program size, system clock in Hz, uptime in seconds, free pages while 1 KiB is occupied. The page size
-(a power of two) follows from the two page counts.
+Answer `03 F5 02` followed by nine 32 bit numbers, low byte first: total RAM, size of the heap, free memory
+pages, program size, system clock in Hz, uptime in seconds, free pages while 1 KiB is occupied, failed writes to
+the settings flash since the start, and the last of them (low 16 bits: storage entry, high 16 bits: error code,
+for example `-251` = storage full). The page size (a power of two) follows from the two page counts. Firmware
+before v17 sends only the first seven numbers.
+
+The settings flash holds only about 11 KiB. Layers are therefore stored compactly: only assigned keys, each with
+just its own entries.
 
 ### Extra memory (`03 F4`)
 

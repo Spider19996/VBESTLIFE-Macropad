@@ -1,11 +1,12 @@
 """Times of the gestures, behaviour of the knobs and what the extra memory is used for."""
 from PyQt6.QtWidgets import (QVBoxLayout, QHBoxLayout, QGroupBox, QLabel, QPushButton, QComboBox, QDialog,
-    QFormLayout, QCheckBox, QSpinBox, QProgressBar, QTreeWidget, QTreeWidgetItem, QHeaderView)
+    QFormLayout, QSpinBox, QProgressBar, QTreeWidget, QTreeWidgetItem, QHeaderView)
 
 from vbmacropad import core as c
 from vbmacropad.core import extras
 from vbmacropad.i18n import T
 from vbmacropad.storage import layer_names
+from vbmacropad.desktop import kde
 from vbmacropad.gui.common import icon
 from vbmacropad.gui.widgets.triggers import LABELS
 
@@ -47,15 +48,23 @@ class GestureDialog(QDialog):
 
         box = QGroupBox(T("Drehregler"))
         form = QFormLayout(box)
-        self.reverse = []
+        self.steps = []
         row = QHBoxLayout()
-        for knob in range(c.N_KNOBS):
-            check = QCheckBox(T("Regler {n}").format(n=knob + 1))
-            check.clicked.connect(lambda _on: self.store_knobs())
-            row.addWidget(check)
-            self.reverse.append(check)
+        for knob, step in enumerate(kde.knob_steps()):
+            spin = QSpinBox()
+            spin.setRange(*kde.STEP_RANGE)
+            spin.setPrefix(T("Regler {n}: ").format(n=knob + 1))
+            spin.setSuffix(" %")
+            spin.setKeyboardTracking(False)
+            spin.setValue(step)
+            spin.setToolTip(T("Lauter/Leiser auf diesem Regler (auch Mikrofon und andere Ausgabe). Für die "
+                              "Lautstärketasten gibt es in KDE nur einen Wert für alle. Wird auf dem PC "
+                              "gespeichert; geänderte Tasten mit „Anwenden“ schreiben."))
+            spin.valueChanged.connect(lambda v, k=knob: self.store_step(k, v))
+            row.addWidget(spin)
+            self.steps.append(spin)
         row.addStretch()
-        form.addRow(T("Richtung umkehren:"), row)
+        form.addRow(T("Lautstärke je Schritt:"), row)
         self.acceleration = QComboBox()
         for level, text in enumerate((T("aus"), T("leicht (2-fach)"), T("mittel (3-fach)"), T("stark (5-fach)"))):
             self.acceleration.addItem(text, level)
@@ -103,8 +112,6 @@ class GestureDialog(QDialog):
             spin.blockSignals(False)
         stored = setup.settings.get(c.SETTING_KNOBS, 0)
         bits = stored - 100 if 100 <= stored < 132 else 0
-        for knob, check in enumerate(self.reverse):
-            check.setChecked(bool(bits >> knob & 1))
         self.acceleration.setCurrentIndex(bits >> 3)
         used = extras.used_bytes(setup)
         self.bar.setValue(min(used, c.POOL_SIZE))
@@ -123,9 +130,12 @@ class GestureDialog(QDialog):
             self.window.refresh()
 
     def store_knobs(self):
-        bits = sum(1 << i for i, check in enumerate(self.reverse) if check.isChecked())
-        bits |= self.acceleration.currentData() << 3
+        bits = self.acceleration.currentData() << 3        # no reversed direction: swap the keys instead
         self.window.change_settings({c.SETTING_KNOBS: 100 + bits})
+
+    def store_step(self, knob, value):
+        kde.set_knob_step(knob, value)
+        self.window.apply_knob_steps()
 
     def remove(self):
         item = self.entries.currentItem()

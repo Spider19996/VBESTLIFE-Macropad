@@ -2,7 +2,7 @@
 import subprocess
 import threading
 
-from PyQt6.QtCore import (Qt)
+from PyQt6.QtCore import (Qt, QTimer)
 from PyQt6.QtWidgets import (QMessageBox, QDialog)
 
 from vbmacropad import core as c
@@ -34,6 +34,7 @@ class KdeMqtt:
             return
         self.editor.load(self.action_at(self.key))
         self.refresh()
+        self.apply_knob_steps()
 
     def assign_knob_media(self):
         """Left = quieter, press = mute, right = louder (system volume or microphone) on the selected knob."""
@@ -55,6 +56,39 @@ class KdeMqtt:
             self.edit[self.layer][first + offset - 1] = action
         self.editor.load(self.action_at(self.key))
         self.refresh()
+        self.apply_knob_steps()
+
+    MEDIA_VOLUME = (0xE9, 0xEA)                 # louder / quieter: KDE's own volume keys
+
+    def apply_knob_steps(self):
+        """Louder/quieter on a knob use that knob's step: KDE functions get a variant with this step, for the
+        media volume keys KDE's own step is set. Changes stay in the window until "Apply"."""
+        if self.demo or not kde.available():
+            return
+        steps, table, changed = kde.knob_steps(), kde.load(), False
+        for layer in self.edit:
+            for k in range(c.N_KNOBS):
+                for kid in (c.N_BUTTONS + 1 + 3 * k, c.N_BUTTONS + 3 + 3 * k):     # turning left / right
+                    action = self.edit[layer][kid - 1]
+                    if action.kind == c.KIND_MEDIA and action.media in self.MEDIA_VOLUME:
+                        if steps[k] != kde.volume_step():
+                            kde.set_volume_step(steps[k])
+                        continue
+                    e = table.get(kde.letter_of(action))
+                    if not e or e["target"] == kde.LAUNCH or e["op"] not in ("up", "down") \
+                            or e.get("step") == steps[k]:
+                        continue
+                    try:
+                        letter = kde.letter_for(e["target"], e["op"], e.get("label", ""),
+                                                self.audio_letters_in_use(), e.get("pair"), steps[k])
+                    except ValueError as err:
+                        log.warning("Regler-Schritt: %s", err)
+                        continue
+                    self.edit[layer][kid - 1] = kde.action_for(letter)
+                    table, changed = kde.load(), True
+        if changed:
+            self.editor.load(self.action_at(self.key))
+            self.refresh()
 
     def audio_letters_in_use(self):
         actions = self.doc.edit.actions() + self.doc.stored.actions()
@@ -145,15 +179,20 @@ class KdeMqtt:
             box.setTextFormat(Qt.TextFormat.PlainText)          # commands must be shown as they are
             if self.ask_box(box) != QMessageBox.StandardButton.Yes:
                 return
-        try:
-            kde.install(wanted)
+        self._install_kde(wanted)
+
+    def _install_kde(self, wanted):
+        """KDE needs a few seconds to read the entry: done in the background, with the busy bar."""
+        if self.worker:                         # the macropad is still busy: KDE follows afterwards
+            QTimer.singleShot(300, lambda: self._install_kde(wanted))
+            return
+
+        def done(_res):
             self._set_status(T("KDE-Kurzbefehle eingerichtet."))
             if kde.trigger_names(wanted) and not mqtt.configured():
                 self._set_status(T("MQTT ist noch nicht eingerichtet (Einstellungen → Home Assistant)."))
-        except (OSError, subprocess.SubprocessError) as e:
-            log.error("KDE: %s", e)
-            QMessageBox.warning(self, T("Fehler"), T("KDE-Kurzbefehle konnten nicht eingerichtet werden: {err}")
-                                .format(err=e))
+
+        self.run(lambda: kde.install(wanted), done, T("Trage KDE-Kurzbefehle ein …"))
 
     @staticmethod
     def ask_box(box):

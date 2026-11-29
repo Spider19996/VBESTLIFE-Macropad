@@ -66,6 +66,8 @@ class KeyActions:
     def apply_action(self, action):
         self.put_action(self.key, action)
         self.refresh()
+        if c.N_BUTTONS < self.key <= c.N_KEYS:          # a knob: louder/quieter take the knob's step
+            self.apply_knob_steps()
 
     def discard(self):
         self.doc.discard()
@@ -98,9 +100,14 @@ class KeyActions:
         menu.addAction(icon("edit-undo"), T("Werkszustand"), lambda: self.set_action(kid, self.factory_of(kid)))
         menu.addAction(icon("edit-clear"), T("Nicht belegt"), lambda: self.set_action(kid, c.Action()))
 
-    @staticmethod
-    def factory_of(kid):
-        return c.parse_action("layer:next") if kid == c.BUTTON_KEY else c.factory_action(kid)
+    def factory_of(self, kid):
+        if kid == c.BUTTON_KEY:
+            return c.parse_action("layer:next")
+        return c.Action() if self.custom_firmware else c.factory_action(kid)
+
+    def factory_layer(self):
+        """Factory state of a layer: nothing assigned with the custom firmware, a..y with the manufacturer's."""
+        return [c.Action() for _ in range(c.N_KEYS)] if self.custom_firmware else c.factory_layer()
 
     def clear_key(self, kid):
         """A key was dragged onto the function list: remove its assignment."""
@@ -151,7 +158,7 @@ class KeyActions:
             if target != self.layer:
                 copy.addAction(layer_names.title(target), lambda t=target: self.copy_layer(self.layer, t))
         menu.addAction(icon("edit-undo"), T("Ebene {n} auf Werkszustand").format(n=self.layer),
-                       lambda: self.replace_layer(c.factory_layer()))
+                       lambda: self.replace_layer(self.factory_layer()))
         menu.addAction(icon("edit-clear"), T("Ebene {n} leeren").format(n=self.layer),
                        lambda: self.replace_layer([c.Action() for _ in range(c.N_KEYS)]))
         menu.addSection(T("Alle Ebenen"))
@@ -187,5 +194,5 @@ class KeyActions:
                           T("Alle Tasten geleert (noch nicht geschrieben)."))
 
     def factory_all(self):
-        self._replace_all(c.factory_layer, T("Alle Ebenen auf Werkszustand setzen?"),
+        self._replace_all(self.factory_layer, T("Alle Ebenen auf Werkszustand setzen?"),
                           T("Alles auf Werkszustand gesetzt (noch nicht geschrieben)."))

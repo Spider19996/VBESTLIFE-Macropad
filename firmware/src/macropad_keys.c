@@ -5,7 +5,7 @@
  *   Matrix-Zeilen (nacheinander auf Low): PB2, PA2, PA1, PA0, PB7, PB6
  *   Matrix-Spalten (Eingang, gedrueckt = Low): PA3, PA4, PB9, PB8
  *   Drehknoepfe: 1 = PB1/PA7, 2 = DP1/DM1, 3 = PB0/PB3
- *   Ebenentaste: PB4 (gedrueckt = High)
+ *   Ebenentaste: PB4 (gedrueckt = High); PB5 als Ausgang High
  */
 #include "system/includes.h"
 #include "app_config.h"
@@ -37,6 +37,7 @@ static const u8 knob_pins[3][2] = {
     {IO_PORTB_00, IO_PORTB_03},
 };
 #define LAYER_PIN IO_PORTB_04
+#define ROW7_PIN IO_PORTB_05
 
 static u8 last_scan[ROWS], stable[ROWS];
 static u8 knob_state[3];
@@ -675,6 +676,10 @@ void mp_keys_init(void)
     for (int k = 0; k < 3; k++) {
         knob_state[k] = knob_read(k);
     }
+    /* PB5 (siebte, unbestueckte Matrix-Zeile) fest als Ausgang High statt offen */
+    gpio_set_pull_up(ROW7_PIN, 0);
+    gpio_set_pull_down(ROW7_PIN, 0);
+    gpio_direction_output(ROW7_PIN, 1);
     gpio_set_die(LAYER_PIN, 1);
     gpio_set_direction(LAYER_PIN, 1);
     gpio_set_pull_up(LAYER_PIN, 0);
@@ -812,10 +817,43 @@ void mp_set_layer(u8 layer)
     mp_report_layer();
 }
 
-/* Ebenentaste PB4 (gedrueckt = High): eine Taste wie jede andere (ID 26), 2 Takte = 20 ms entprellt */
+/*
+ * Ebenentaste PB4 (gedrueckt = High). Normal: Eingang mit Pull-down. Ebenen-LEDs "dauerhaft" (Versuch): PB4 liegt als
+ * Ausgang auf High und versorgt die LEDs auch ohne Druck; zum Lesen kurz Eingang ohne Pulls und PB5 auf Low - ist die
+ * Taste gedrueckt, zieht PB5 den Strang herunter, sonst haelt er seine Ladung.
+ */
+static u8 layer_powered;
+
+static int layer_pressed(void)
+{
+    int powered = mp_settings[MP_SET_INDICATOR] == 2;
+    if (powered != layer_powered) {
+        layer_powered = powered;
+        gpio_set_hd(LAYER_PIN, powered);        /* starker Treiber: die LEDs ziehen Strom aus dem Pin */
+        gpio_set_hd0(LAYER_PIN, powered);
+        if (!powered) {
+            gpio_set_direction(LAYER_PIN, 1);
+            gpio_set_pull_up(LAYER_PIN, 0);
+            gpio_set_pull_down(LAYER_PIN, 1);
+        }
+    }
+    if (!powered) {
+        return gpio_read(LAYER_PIN) != 0;
+    }
+    gpio_set_pull_down(LAYER_PIN, 0);
+    gpio_set_direction(LAYER_PIN, 1);
+    gpio_set_output_value(ROW7_PIN, 0);
+    for (volatile int d = 0; d < 40; d++);
+    int pressed = gpio_read(LAYER_PIN) == 0;
+    gpio_set_output_value(ROW7_PIN, 1);
+    gpio_direction_output(LAYER_PIN, 1);
+    return pressed;
+}
+
+/* Ebenentaste: eine Taste wie jede andere (ID 26), 2 Takte = 20 ms entprellt */
 static void layer_tick(void)
 {
-    int pressed = gpio_read(LAYER_PIN) != 0;
+    int pressed = layer_pressed();
     if (pressed == layer_down) {
         layer_cnt = 0;
         return;

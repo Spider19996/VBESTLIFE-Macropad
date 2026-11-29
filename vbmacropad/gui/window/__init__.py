@@ -5,7 +5,7 @@ import os
 from PyQt6.QtCore import (QTimer)
 from PyQt6.QtGui import (QIcon)
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QLabel, QPushButton, QTabWidget,
-    QMessageBox)
+    QMessageBox, QProgressBar)
 
 from vbmacropad.storage import layer_names
 from vbmacropad.core.setup import Document, Setup
@@ -130,6 +130,13 @@ class Window(KeysTab, BackupTab, SettingsInfo, ProfileTab, KdeMqtt, History, Pro
         self.statusBar().setSizeGripEnabled(False)
         self.status = QLabel()
         self.statusBar().addWidget(self.status, 1)
+        self.busy_bar = QProgressBar()              # runs while the program works with the macropad or KDE
+        self.busy_bar.setRange(0, 0)
+        self.busy_bar.setTextVisible(False)
+        self.busy_bar.setMaximumWidth(140)
+        self.busy_bar.setMaximumHeight(14)
+        self.busy_bar.hide()
+        self.statusBar().addWidget(self.busy_bar)
         self.changes_label = QLabel()
         self.test_label = QLabel()
         self.statusBar().addPermanentWidget(self.changes_label)

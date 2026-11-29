@@ -74,7 +74,7 @@ static int pool_save(void)
         if (syscfg_read(pool_ids[i], check, MP_POOL_PART) == MP_POOL_PART && !memcmp(check, part, MP_POOL_PART)) {
             continue;                   /* unveraendert: Flash schonen */
         }
-        ok &= syscfg_write(pool_ids[i], (void *)part, MP_POOL_PART) == MP_POOL_PART
+        ok &= mp_cfg_write(pool_ids[i], (void *)part, MP_POOL_PART) == MP_POOL_PART
               && syscfg_read(pool_ids[i], check, MP_POOL_PART) == MP_POOL_PART
               && !memcmp(check, part, MP_POOL_PART);
     }

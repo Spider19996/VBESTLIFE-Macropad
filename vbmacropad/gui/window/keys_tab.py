@@ -106,7 +106,7 @@ class KeysTab:
         bar.addWidget(self.write_btn)
         b = QPushButton(icon("edit-undo"), T("Werkseinstellung"))
         b.setToolTip(T("Ebene auf Werkszustand (erst mit „Anwenden“ geschrieben)"))
-        b.clicked.connect(lambda: self.replace_layer(c.factory_layer()))
+        b.clicked.connect(lambda: self.replace_layer(self.factory_layer()))
         bar.addWidget(b)
         self.undo_button = tool_button("edit-undo", T("Letzten Schritt rückgängig (Strg+Z, wiederholen: Strg+Umschalt+Z)"), "↶")
         self.undo_button.clicked.connect(self.undo)

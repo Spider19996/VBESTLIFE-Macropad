@@ -28,11 +28,12 @@ ANIM_NUMBERS = {"enabled": 0, "speed": 1, "tail": 2, "pattern": 3, "color": 4, "
 SETTING_ANIM_SPEED = ANIM_NUMBERS["speed"]
 
 # light settings stored on the device ("flash": layer colour shown on switching, in 0.1 s; "idle": minutes)
-LIGHT_NUMBERS = {"bright": 12, "flash": 13, "speed": 14, "idle": 15}
+LIGHT_NUMBERS = {"bright": 12, "flash": 13, "speed": 14, "idle": 15, "indicator": 43}
+INDICATOR_MODES = [("hold", "beim Halten der Ebenentaste"), ("off", "aus"), ("always", "dauerhaft (Versuch)")]
 SETTING_IDLE_SECONDS, IDLE_MARK = 6, 100       # seconds on top of "idle", stored as 100 + s (custom firmware)
 MAX_IDLE = 255 * 60 + 59
 
-SETTING_LAYER_RGB = 16                           # 8 x r, g, b
+SETTING_LAYER_RGB = 16                           # MAX_LAYERS x r, g, b (16..42)
 
 CMD_LIVE = 0xF9                                  # extension: 03 F9 <0 clear all, 1 set, 2 clear> key r g b ttl
 
@@ -88,14 +89,15 @@ N_LEDS = 16                                    # one colour per key
 # the chip of this macropad
 CHIP = "JieLi AC632N (BD19), 32 Bit"
 FLASH_SIZE = 512 * 1024                        # inside the chip
-SYSTEM_FIELDS = ("ram_total", "heap_total", "free_pages", "program", "clock", "uptime", "probe_pages")
+SYSTEM_FIELDS = ("ram_total", "heap_total", "free_pages", "program", "clock", "uptime", "probe_pages",
+                 "save_errors", "save_error_id")      # the last two from firmware v17 on (older: 0)
 SYSTEM_PROBE = 1024                            # bytes the firmware occupies to find out the page size
 MIN_FIRMWARE = 10                              # older firmware uses another layout (not supported)
 
 # layout of the 4x4 + 3 knobs model
 BASE_LAYERS = 3                                # layers of the normal firmware
 
-MAX_LAYERS = 8                                 # highest number the custom firmware can have
+MAX_LAYERS = 9                                 # highest number the custom firmware can have
 
 N_BUTTONS, N_KNOBS = 16, 3
 

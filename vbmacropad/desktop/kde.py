@@ -22,13 +22,15 @@ from vbmacropad.core import actions as core_actions
 from vbmacropad.i18n import T
 from vbmacropad import log as macropad_log
 from vbmacropad.log import log
+from vbmacropad.storage import settings as stored_settings
 
 TABLE = os.path.join(i18n.CONF_DIR, "kde-audio.json")
 LOCKS = os.path.join(i18n.CONF_DIR, "kde-locked.json")    # letters the user has locked
 APPS = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "applications")
 COMPONENT = "vbestlife-macropad-audio.desktop"
 TITLE = "Makropad"
-STEP = 5
+STEP = 5                        # default volume step in percent; set by the user: volume_step()
+STEP_RANGE = (1, 20)
 RELOAD_WAIT = 3.0               # seconds KDE needs to read a changed .desktop file before we register
 MAX_VOLUME = 100                                        # "louder" never goes above this (percent)
 MIC = "mic"
@@ -96,13 +98,19 @@ def valid_entry(e):
                 and len(value) <= (6000 if e.get("op") == "multi" else 2000)
                 and not any(ch in value for ch in "\n\r\0")
                 and isinstance(e.get("label", ""), str))
+    step = e.get("step")
     return (e.get("op") in dict(OPS) and (e.get("target") == MIC or bool(SAFE_NAME.match(str(e.get("target")))))
-            and (e.get("target") != OTHER or valid_pair(e.get("pair"))))
+            and (e.get("target") != OTHER or valid_pair(e.get("pair")))
+            and (step is None or valid_step(step)))
+
+
+def valid_step(step):
+    return isinstance(step, int) and not isinstance(step, bool) and STEP_RANGE[0] <= step <= STEP_RANGE[1]
 
 
 def identity(e):
     """What a function does (its display name does not count)."""
-    return (e["target"], e["op"], tuple(e.get("pair") or ()), e.get("value"))
+    return (e["target"], e["op"], tuple(e.get("pair") or ()), e.get("value"), e.get("step"))
 
 
 def locked():
@@ -372,8 +380,11 @@ def other_of(default, first, second):
     return second if default == first else first
 
 
-def letter_for(target, op, label, in_use=(), pair=None):
-    """Letter for this audio function; a new one is taken if needed."""
+def letter_for(target, op, label, in_use=(), pair=None, step=None):
+    """Letter for this audio function; a new one is taken if needed. step: percent for louder/quieter
+    (None = the general step)."""
+    if op not in ("up", "down") or not valid_step(step):
+        step = None
     if target != MIC and not SAFE_NAME.match(target):
         raise ValueError(T("Dieses Audio-Gerät hat einen nicht unterstützten Namen."))
     if target == MIC and op == "default":
@@ -386,10 +397,12 @@ def letter_for(target, op, label, in_use=(), pair=None):
         set_pair(pair)
     table = load()
     for letter, e in table.items():
-        if e["target"] == target and e["op"] == op and letter not in locked():
+        if e["target"] == target and e["op"] == op and e.get("step") == step and letter not in locked():
             return letter
     letter = _free_letter(table, in_use)
     table[letter] = {"target": target, "op": op, "label": label}
+    if step:
+        table[letter]["step"] = step
     if target == OTHER:
         table[letter]["pair"] = list(pair)
     save(table)
@@ -408,7 +421,8 @@ def entry_name(e):
         name = T("Andere Ausgabe")
     else:
         name = T("Mikro") if e["target"] == MIC else short_name(e.get("label") or e["target"])
-    return f"{name} {T(dict(OPS)[e['op']])}"
+    step = f" {e['step']} %" if e.get("step") else ""
+    return f"{name} {T(dict(OPS)[e['op']])}{step}"
 
 
 def describe(action):
@@ -430,13 +444,49 @@ def outputs():
 
 # ---------------------------------------------------------------- the KDE side
 def command(e):
-    mic, op = e["target"] == MIC, e["op"]
+    mic, op, step = e["target"] == MIC, e["op"], e.get("step") or volume_step()
     kind, name = ("source", "@DEFAULT_SOURCE@") if mic else ("sink", e["target"])
     if op == "mute":
         return ["pactl", f"set-{kind}-mute", name, "toggle"]
     if op == "default":
         return ["pactl", f"set-default-{kind}", name]
-    return ["pactl", f"set-{kind}-volume", name, ("+" if op == "up" else "-") + f"{STEP}%"]
+    return ["pactl", f"set-{kind}-volume", name, ("+" if op == "up" else "-") + f"{step}%"]
+
+
+def volume_step():
+    """Percent per press or knob step, as set in the program (STEP if not set)."""
+    try:
+        value = int(stored_settings.load_settings().get("volume_step", STEP))
+    except (TypeError, ValueError):
+        return STEP
+    return min(max(value, STEP_RANGE[0]), STEP_RANGE[1])
+
+
+def knob_steps():
+    """Percent per step for louder/quieter on each knob, as set in the program."""
+    found = stored_settings.load_settings().get("knob_steps")
+    found = found if isinstance(found, list) else []
+    return [found[k] if k < len(found) and valid_step(found[k]) else volume_step() for k in range(c.N_KNOBS)]
+
+
+def set_knob_step(knob, value):
+    steps = knob_steps()
+    steps[knob] = min(max(int(value), STEP_RANGE[0]), STEP_RANGE[1])
+    stored_settings.save_setting("knob_steps", steps)
+    return steps
+
+
+def set_volume_step(value):
+    """Store the step; KDE's own volume keys (the media keys) get the same step."""
+    value = min(max(int(value), STEP_RANGE[0]), STEP_RANGE[1])
+    stored_settings.save_setting("volume_step", value)
+    if shutil.which("kwriteconfig6"):
+        try:
+            _run("kwriteconfig6", "--file", "plasmaparc", "--group", "General", "--key", "VolumeStep",
+                 "--notify", str(value))
+        except (OSError, subprocess.SubprocessError) as e:
+            log.warning("KDE-Lautstärkeschritt: %s", e)
+    return value
 
 
 def exec_line(e):
@@ -447,21 +497,31 @@ def exec_line(e):
         value = base64.urlsafe_b64encode(e["value"].encode()).decode().rstrip("=")
         return f'python3 -B "{SCRIPT}" start {e["op"]} {value}'.replace("%", "%%")
     args = [OTHER, e["op"], *e["pair"]] if e["target"] == OTHER else ["run", e["op"], e["target"]]
+    if e.get("step"):
+        args.append(str(e["step"]))
     return " ".join(["python3", "-B", f'"{SCRIPT}"', *args]).replace("%", "%%")
 
 
-def run_other(op, first, second):
+def _step_arg(step):
+    if step is None:
+        return None
+    if not step.isdigit() or not valid_step(int(step)):
+        raise SystemExit("step: 1..20")
+    return int(step)
+
+
+def run_other(op, first, second, step=None):
     """Called by KDE: change the output of the pair that is not active."""
     if op not in ("up", "down", "mute") or not valid_pair([first, second]):
-        raise SystemExit("usage: macropad_kde.py other up|down|mute OUTPUT_A OUTPUT_B")
-    apply_op(op, other_of(_run("pactl", "get-default-sink").strip(), first, second))
+        raise SystemExit("usage: macropad_kde.py other up|down|mute OUTPUT_A OUTPUT_B [STEP]")
+    apply_op(op, other_of(_run("pactl", "get-default-sink").strip(), first, second), _step_arg(step))
 
 
-def run_one(op, target):
+def run_one(op, target, step=None):
     """Called by KDE for one fixed output or the microphone."""
     if op not in dict(OPS) or not (target == MIC or SAFE_NAME.match(target)) or (target == MIC and op == "default"):
-        raise SystemExit("usage: macropad_kde.py run up|down|mute|default OUTPUT|mic")
-    apply_op(op, target)
+        raise SystemExit("usage: macropad_kde.py run up|down|mute|default OUTPUT|mic [STEP]")
+    apply_op(op, target, _step_arg(step))
 
 
 def start_command(kind, value):
@@ -558,10 +618,11 @@ def current_volume(target):
     return max(map(int, found))
 
 
-def apply_op(op, target):
-    args = command({"target": target, "op": op})
+def apply_op(op, target, step=None):
+    step = step or volume_step()
+    args = command({"target": target, "op": op, "step": step})
     if op == "up":                      # pactl itself would happily go to 150 % and more: set a capped value
-        args[-1] = f"{min(MAX_VOLUME, current_volume(target) + STEP)}%"
+        args[-1] = f"{min(MAX_VOLUME, current_volume(target) + step)}%"
     _run(*args)
     try:                                        # the overlay is only information: never fail because of it
         show_overlay(op, target)
@@ -682,9 +743,9 @@ def main():
     macropad_log.setup()                        # keys run this without a terminal: keep a record
     if sys.argv[1:] == ["remove"]:
         remove()
-    elif len(sys.argv) == 5 and sys.argv[1] == OTHER:
+    elif len(sys.argv) in (5, 6) and sys.argv[1] == OTHER:
         run_other(*sys.argv[2:])
-    elif len(sys.argv) == 4 and sys.argv[1] == "run":
+    elif len(sys.argv) in (4, 5) and sys.argv[1] == "run":
         run_one(*sys.argv[2:])
     elif len(sys.argv) == 4 and sys.argv[1] == "start":
         run_start(*sys.argv[2:])

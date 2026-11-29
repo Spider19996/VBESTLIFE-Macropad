@@ -117,7 +117,7 @@ def load_into(path, base):
         for n, value in (part.get("settings") or {}).items():
             if int(n) in result.settings and 0 <= int(value) <= 255:
                 result.settings[int(n)] = int(value)
-        if result.mask and 0 < int(part.get("mask") or 0) <= 0xFF:
+        if result.mask and 0 < int(part.get("mask") or 0) < 1 << MAX_LAYERS:
             result.mask = int(part["mask"])
         if result.timing and "timing" in part:          # only if this macropad has the extra memory
             hold, double = (int(x) for x in part["timing"])

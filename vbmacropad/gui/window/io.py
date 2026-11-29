@@ -20,6 +20,8 @@ class DeviceIO:
         self.worker = Worker(fn)
         self.worker.done.connect(lambda res, err: self._finished(done, res, err))
         self._set_status(busy_text)
+        if hasattr(self, "busy_bar"):
+            self.busy_bar.show()
         self.refresh()
         self.worker.start()
 
@@ -30,6 +32,8 @@ class DeviceIO:
         if worker:
             worker.wait()
             worker.deleteLater()
+        if hasattr(self, "busy_bar"):
+            self.busy_bar.hide()
         if err:
             self._set_status(T("Fehler") + ": " + err)
             QMessageBox.warning(self, T("Fehler"), err)
@@ -54,12 +58,12 @@ class DeviceIO:
                 pad.check_supported()
                 pad.detect_layers()
                 setup, raw = pad.read_setup(names)
-                return dev, info, setup, raw
+                return dev, info, setup, raw, pad.build_number()
 
         self.run(work, self._read_done, T("Lese …"))
 
     def _read_done(self, res):
-        self.device, self.info, setup, self.raw = res
+        self.device, self.info, setup, self.raw, build = res
         self.doc.load(setup)
         layer_names.shown = self.doc.edit.names
         self.rebuild_layer_box()
@@ -69,8 +73,10 @@ class DeviceIO:
         self.update_ha_service(restart=not getattr(self, "_service_checked", False))
         self._service_checked = True
         (l1, l2), fw = self.info
-        self._set_status(T("Verbunden: Firmware {fw}, Layout {layout}").format(fw=fw, layout=f"{l1}+{l2}")
-                         )
+        # the custom firmware keeps reporting the manufacturer's number (11) for compatibility: show its own
+        firmware = (T("Custom-Firmware (v{build})").format(build=build) if build is not None else
+                    T("Hersteller-Firmware (Version {n})").format(n=fw))
+        self._set_status(T("Verbunden: {firmware}, Layout {layout}").format(firmware=firmware, layout=f"{l1}+{l2}"))
         self.start_key_test()
         QTimer.singleShot(0, self.query_active)
         QTimer.singleShot(0, self.check_live)
