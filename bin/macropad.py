@@ -135,7 +135,7 @@ def cmd_startanim(args):
 
 
 def cmd_led(args):
-    """led <1-16|all> <rrggbb> [--seconds N]     show a colour without storing it
+    """led <1-16|L1-L3|all> <rrggbb> [--seconds N]     show a colour without storing it
     led clear                                   back to the normal lighting"""
     pad = open_pad()
     try:
@@ -145,7 +145,9 @@ def cmd_led(args):
             pad.live_clear()
             return
         keys = range(1, c.N_LEDS + 1) if args.key == "all" else \
-            [int(args.key)] if args.key.isdigit() and 1 <= int(args.key) <= c.N_LEDS else die("Key: 1..16 or all.")
+            [int(args.key)] if args.key.isdigit() and 1 <= int(args.key) <= c.N_LEDS else \
+            [c.N_LEDS + int(args.key[1])] if args.key.lower() in ("l1", "l2", "l3") else \
+            die("Key: 1..16, L1..L3 (layer LEDs) or all.")
         color = (args.color or "").lstrip("#")
         if len(color) != 6 or any(ch not in "0123456789abcdefABCDEF" for ch in color):
             die("Colour as rrggbb, e.g. ff0000.")
@@ -325,7 +327,7 @@ def main():
     s.add_argument("state", nargs="?", choices=["on", "off"])
     s.set_defaults(fn=cmd_startanim)
     s = sub.add_parser("led", help="show colours on keys without storing them (needs firmware support)")
-    s.add_argument("key", help="1..16, all, or clear")
+    s.add_argument("key", help="1..16, L1..L3 (layer LEDs), all, or clear")
     s.add_argument("color", nargs="?", help="rrggbb")
     s.add_argument("--seconds", type=int, default=0, help="switch off after N seconds (0 = stays)")
     s.set_defaults(fn=cmd_led)

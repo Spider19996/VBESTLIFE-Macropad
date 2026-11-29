@@ -80,8 +80,19 @@ def wanted_colors(opts, muted, bar):
     return out
 
 
+# what a layer LED can show besides the layer: name -> label
+LAYER_LED_SOURCES = [("layer", "nur die Ebene"), ("mic", "Mikrofon stumm"), ("sound", "Ton stumm")]
+
+
+def layer_led_colors(opts, states):
+    """{17..19: rgb} for the layer LEDs whose assigned state is active; states: {"mic": bool, "sound": bool}."""
+    return {c.N_LEDS + 1 + i: tuple(rgb)
+            for i, (source, rgb) in enumerate(zip(opts["layer_leds"], opts["layer_led_rgb"])) if states.get(source)}
+
+
 DEFAULTS = {"mic": "off", "mic_key": 16, "mic_rgb": [255, 0, 0], "volume_bar": False, "mic_bar": False,
-            "volume_mute_rgb": [255, 200, 0], "mic_mute_bar_rgb": [255, 0, 0]}
+            "volume_mute_rgb": [255, 200, 0], "mic_mute_bar_rgb": [255, 0, 0],
+            "layer_leds": ["layer"] * c.N_LAYER_LEDS, "layer_led_rgb": [[255, 0, 0]] * c.N_LAYER_LEDS}
 # option name -> (reads the volume, colours of its bar, option with the colour while muted)
 BARS = {"volume_bar": (lambda: volume(), OUTPUT_COLORS, "volume_mute_rgb"),
         "mic_bar": (lambda: mic_volume(), MIC_COLORS, "mic_mute_bar_rgb")}
@@ -123,7 +134,8 @@ class LiveController(QObject):
 
     def watch_sound(self):
         """Listen for changes of the sound system only while an option needs it."""
-        want = self.timer.isActive() and (self.opts["mic"] != "off" or any(self.opts[n] for n in BARS))
+        want = self.timer.isActive() and (self.opts["mic"] != "off" or any(self.opts[n] for n in BARS)
+                                          or any(s != "layer" for s in self.opts["layer_leds"]))
         if want and self.events is None:
             self.events = QProcess(self)
             self.events.readyReadStandardOutput.connect(self.sound_event)
@@ -147,7 +159,10 @@ class LiveController(QObject):
         if not self.supported or self.window.worker:
             return
         now = time.monotonic()
-        muted = bool(mic_muted()) if self.opts["mic"] != "off" else False
+        leds = self.opts["layer_leds"]
+        mic = bool(mic_muted()) if self.opts["mic"] != "off" or "mic" in leds else False
+        muted = mic and self.opts["mic"] != "off"
+        states = {"mic": mic, "sound": "sound" in leds and bool((volume() or (0, False))[1])}
         for name, (read, colors, mute_option) in BARS.items():
             if not self.opts[name]:
                 continue
@@ -157,7 +172,7 @@ class LiveController(QObject):
             self.last[name] = current or before
         if self.bar and now >= self.bar_until:
             self.bar = None
-        wanted = wanted_colors(self.opts, muted, self.bar)
+        wanted = {**wanted_colors(self.opts, muted, self.bar), **layer_led_colors(self.opts, states)}
         renew = now - self.renewed >= RENEW
         gone = [k for k in self.shown if k not in wanted]
         new = {k: v for k, v in wanted.items() if renew or self.shown.get(k) != v}
@@ -236,6 +251,24 @@ class LightSettingsDialog(QDialog):
         self.mic_mute_bar_color = color_button(opts["mic_mute_bar_rgb"],
                                                lambda v: controller.set_option("mic_mute_bar_rgb", list(v)), self)
         form.addRow(T("Farbe bei Mikrofon stumm (Balken):"), self.mic_mute_bar_color)
+        self.layer_led_rows = []
+        for i in range(c.N_LAYER_LEDS):
+            source = QComboBox()
+            for key, text in LAYER_LED_SOURCES:
+                source.addItem(T(text), key)
+            source.setCurrentIndex(max(source.findData(opts["layer_leds"][i]), 0))
+            source.setToolTip(T("Zusätzlich zur Ebene: solange der Zustand gilt, zeigt diese Ebenen-LED die gewählte "
+                                "Farbe. Ohne gedrückte Ebenentaste sichtbar nur mit „Ebenen-LEDs: dauerhaft“. "
+                                "Braucht Firmware v28."))
+            color = color_button(opts["layer_led_rgb"][i], lambda v, i=i: self.set_layer_led("layer_led_rgb", i,
+                                                                                           list(v)), self)
+            source.activated.connect(lambda _i, i=i, box_=source: (
+                self.set_layer_led("layer_leds", i, box_.currentData()), self.update_rows()))
+            row = QHBoxLayout()
+            row.addWidget(source, 1)
+            row.addWidget(color)
+            form.addRow(T("Ebenen-LED {n}:").format(n=i + 1), row)
+            self.layer_led_rows.append((source, color))
         root.addWidget(box)
         self.live_form = form
         self.mic.activated.connect(lambda _i: (controller.set_option("mic", self.mic.currentData()),
@@ -280,7 +313,14 @@ class LightSettingsDialog(QDialog):
         root.addLayout(row)
         self.update_rows()
 
+    def set_layer_led(self, name, i, value):
+        values = list(self.controller.opts[name])
+        values[i] = value
+        self.controller.set_option(name, values)
+
     def update_rows(self):
+        for source, color in self.layer_led_rows:
+            color.setVisible(source.currentData() != "layer")
         mode = self.mic.currentData()
         for widget, show in ((self.mic_key, mode == "key"), (self.mic_color, mode != "off"),
                              (self.volume_mute_color, self.bar.isChecked()),

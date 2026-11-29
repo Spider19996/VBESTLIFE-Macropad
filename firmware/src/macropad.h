@@ -129,7 +129,7 @@ enum {
     MP_SET_SPEED,                   /* Tempo der Lichteffekte: 1..10 (0 = 5, wie bisher) */
     MP_SET_IDLE,                    /* LEDs aus nach so vielen Minuten ohne Eingabe (0 = nie) */
     MP_SET_LAYER_RGB = 16,          /* 9 x R, G, B: Farbe je Ebene (16..42) */
-    MP_SET_INDICATOR = 43,          /* Ebenen-LEDs: 0 beim Halten der Ebenentaste, 1 aus, 2 dauerhaft (Versuch) */
+    MP_SET_INDICATOR = 43,          /* Ebenen-LEDs: 0 beim Halten der Ebenentaste, 1 aus, 2 dauerhaft (experimentell) */
     MP_SET_COUNT = 44
 };
 extern u8 mp_settings[MP_SET_COUNT];

@@ -59,6 +59,8 @@ static const struct ledc_platform_data ind_ledc = {
 #define IND_ROW 12                      /* IND_LEDS * 3, auf 4 Bytes aufgerundet: jedes Bild liegt fuer den DMA ausgerichtet */
 static u8 ind_out[2][IND_ROW] __attribute__((aligned(4)));
 static volatile u8 ind_split;           /* 1 = A und B abwechselnd, 0 = nur A */
+static volatile u32 ind_live_ttl[IND_LEDS];     /* Farben vom PC je Ebenen-LED, wie live_ttl */
+static u8 ind_live_rgb[IND_LEDS][3];
 
 static u8 buf[MP_LEDS * 3];             /* G, R, B */
 static u8 show;                         /* angezeigte Ebene (letzte Lichtnachricht oder Ebenenwechsel) */
@@ -462,18 +464,24 @@ void mp_led_live(u8 op, u8 key, u8 r, u8 g, u8 b, u8 ttl)
         for (int i = 0; i < MP_LEDS; i++) {
             live_ttl[i] = 0;
         }
+        for (int i = 0; i < IND_LEDS; i++) {
+            ind_live_ttl[i] = 0;
+        }
         return;
     }
-    if (key < 1 || key > MP_LEDS) {
+    if (key < 1 || key > MP_LEDS + IND_LEDS) {
         return;
     }
+    /* 1..16 = Tasten, 17..19 = Ebenen-LEDs 1..3 */
+    volatile u32 *left = key <= MP_LEDS ? &live_ttl[key - 1] : &ind_live_ttl[key - 1 - MP_LEDS];
+    u8 *rgb = key <= MP_LEDS ? live_rgb[key - 1] : ind_live_rgb[key - 1 - MP_LEDS];
     if (op == 1) {
-        live_rgb[key - 1][0] = r;
-        live_rgb[key - 1][1] = g;
-        live_rgb[key - 1][2] = b;
-        live_ttl[key - 1] = ttl ? ttl * 100 : LIVE_FOREVER;
+        rgb[0] = r;
+        rgb[1] = g;
+        rgb[2] = b;
+        *left = ttl ? ttl * 100 : LIVE_FOREVER;
     } else if (op == 2) {
-        live_ttl[key - 1] = 0;
+        *left = 0;
     }
 }
 
@@ -486,23 +494,38 @@ static void out_set(int led, int r, int g, int b)
 
 /*
  * Ebenen-Anzeige: Ebene 1, 2, 3 = LED 1, 2, 3; ab Ebene 4 wieder von vorn (4 = LED 1 ...). Die LED leuchtet in der
- * Farbe der Ebene, die anderen sind aus. Gesendet wird jede Millisekunde (ind_kick): die LEDs sind ohne gedrueckte
+ * Farbe der Ebene, die anderen sind aus; der PC kann jede der drei mit einer eigenen Farbe ueberlagern. Gesendet wird jede Millisekunde (ind_kick): die LEDs sind ohne gedrueckte
  * Ebenentaste stromlos und brauchen nach jedem Einschalten neue Daten.
  */
 static void ind_flush(int bright)
 {
-    const u8 *c = &mp_settings[MP_SET_LAYER_RGB + 3 * (mp_layer < MP_LAYERS ? mp_layer : 0)];
+    const u8 *layer_rgb = &mp_settings[MP_SET_LAYER_RGB + 3 * (mp_layer < MP_LAYERS ? mp_layer : 0)];
     u8 next[2][IND_ROW];
     memset(next, 0, sizeof(next));
-    u8 split = 0;
-    if (mp_settings[MP_SET_INDICATOR] != 1) {          /* 1 = abgeschaltet */
-        int at = (mp_layer % IND_LEDS) * 3;
-        u8 g = c[1] * bright / 100, r = c[0] * bright / 100, b = c[2] * bright / 100;
-        split = b && (r || g);
-        next[0][at + 0] = g;
-        next[0][at + 1] = r;
-        next[0][at + 2] = split ? 0 : b;
-        next[1][at + 2] = b;
+    u8 warm = 0, blue = 0;                              /* irgendwo Rot/Gruen bzw. Blau an? */
+    for (int i = 0; i < IND_LEDS; i++) {
+        const u8 *c = NULL;
+        if (ind_live_ttl[i]) {                          /* Farbe vom PC geht vor, auch bei "aus" */
+            c = ind_live_rgb[i];
+            if (ind_live_ttl[i] != LIVE_FOREVER) {
+                ind_live_ttl[i]--;
+            }
+        } else if (mp_settings[MP_SET_INDICATOR] != 1 && i == mp_layer % IND_LEDS) {    /* 1 = abgeschaltet */
+            c = layer_rgb;
+        }
+        if (c) {
+            next[0][i * 3 + 0] = c[1] * bright / 100;
+            next[0][i * 3 + 1] = c[0] * bright / 100;
+            next[1][i * 3 + 2] = c[2] * bright / 100;
+            warm |= next[0][i * 3 + 0] | next[0][i * 3 + 1];
+            blue |= next[1][i * 3 + 2];
+        }
+    }
+    u8 split = warm && blue;                            /* alle LEDs haengen an derselben Versorgung */
+    if (!split) {
+        for (int i = 0; i < IND_LEDS; i++) {
+            next[0][i * 3 + 2] = next[1][i * 3 + 2];
+        }
     }
     memcpy(ind_out, next, sizeof(ind_out));
     ind_split = split;

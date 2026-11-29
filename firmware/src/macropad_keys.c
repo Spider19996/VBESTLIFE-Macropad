@@ -818,7 +818,7 @@ void mp_set_layer(u8 layer)
 }
 
 /*
- * Ebenentaste PB4 (gedrueckt = High). Normal: Eingang mit Pull-down. Ebenen-LEDs "dauerhaft" (Versuch): PB4 liegt als
+ * Ebenentaste PB4 (gedrueckt = High). Normal: Eingang mit Pull-down. Ebenen-LEDs "dauerhaft" (experimentell): PB4 liegt als
  * Ausgang auf High und versorgt die LEDs auch ohne Druck; zum Lesen kurz Eingang ohne Pulls und PB5 auf Low - ist die
  * Taste gedrueckt, zieht PB5 den Strang herunter, sonst haelt er seine Ladung.
  */

@@ -29,13 +29,14 @@ SETTING_ANIM_SPEED = ANIM_NUMBERS["speed"]
 
 # light settings stored on the device ("flash": layer colour shown on switching, in 0.1 s; "idle": minutes)
 LIGHT_NUMBERS = {"bright": 12, "flash": 13, "speed": 14, "idle": 15, "indicator": 43}
-INDICATOR_MODES = [("hold", "beim Halten der Ebenentaste"), ("off", "aus"), ("always", "dauerhaft (Versuch)")]
+INDICATOR_MODES = [("hold", "beim Halten der Ebenentaste"), ("off", "aus"), ("always", "dauerhaft (experimentell)")]
 SETTING_IDLE_SECONDS, IDLE_MARK = 6, 100       # seconds on top of "idle", stored as 100 + s (custom firmware)
 MAX_IDLE = 255 * 60 + 59
 
 SETTING_LAYER_RGB = 16                           # MAX_LAYERS x r, g, b (16..42)
 
 CMD_LIVE = 0xF9                                  # extension: 03 F9 <0 clear all, 1 set, 2 clear> key r g b ttl
+N_LAYER_LEDS = 3                                 # live colours: "keys" 17..19 (firmware v28)
 
 ANIM_DEFAULTS = {"enabled": 1, "speed": 10, "tail": 3, "pattern": 0, "color": 2, "bright": 100, "runs": 2,
                  "red": 255, "green": 255, "blue": 255}

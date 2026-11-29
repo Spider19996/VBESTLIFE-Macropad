@@ -126,7 +126,7 @@ entry 0); lighting modes 6..13 (breathing, ripple, highlight, twinkle, comet, ra
 | `03 F8 02` | play the start animation |
 | `03 F8 03 nr value` | try a value without storing it; it ends after 30 s or with `04` |
 | `03 F8 04` | back to the stored values |
-| `03 F9 op key r g b ttl` | live colours (RAM only): op 0 clear all, 1 set key 1..16 for `ttl` s (0 = stays), 2 clear key; no answer |
+| `03 F9 op key r g b ttl` | live colours (RAM only): op 0 clear all, 1 set key 1..16 (17..19 = layer LEDs 1..3, from v28) for `ttl` s (0 = stays), 2 clear key; no answer |
 | `03 FE B1 seconds mode` + 16 x `R G B` | preview a lighting effect without storing it |
 | `03 F5` | system information, see below |
 | `03 F4 …` | extra memory, see below |

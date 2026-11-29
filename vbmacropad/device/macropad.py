@@ -5,7 +5,7 @@ from vbmacropad.core.setup import DEVICE_SETTINGS, EFFECT_SETTINGS, Setup
 from vbmacropad.i18n import T
 from vbmacropad.log import log
 from vbmacropad.core import config, extras
-from vbmacropad.core.constants import CMD_EXTRA, POOL_SIZE, MAX_ENTRIES, CMD_SYSTEM, SYSTEM_FIELDS, SYSTEM_PROBE, IDLE_MARK, MAX_IDLE, SETTING_IDLE_SECONDS, ANIM_NUMBERS, BASE_LAYERS, BUTTON_KEY, CMD_LAYER, CMD_LIGHT_WRITE, CMD_LIVE, CMD_QUERY, CMD_READ, CMD_SETTING, COMMIT, CONFIG_DESC_START, FX_BASE, FX_FIELDS, LIGHT, LIGHT_MODES, LIGHT_NUMBERS, MAX_LAYERS, MIN_FIRMWARE, MSG_LEN, N_KEYS, N_LEDS, OFF_KEY, OFF_LAYER, REPORT_ID, SETTING_LAYER_RGB, USB_PID, USB_VID
+from vbmacropad.core.constants import CMD_EXTRA, POOL_SIZE, MAX_ENTRIES, CMD_SYSTEM, SYSTEM_FIELDS, SYSTEM_PROBE, IDLE_MARK, MAX_IDLE, SETTING_IDLE_SECONDS, ANIM_NUMBERS, BASE_LAYERS, BUTTON_KEY, CMD_LAYER, CMD_LIGHT_WRITE, CMD_LIVE, CMD_QUERY, CMD_READ, CMD_SETTING, COMMIT, CONFIG_DESC_START, FX_BASE, FX_FIELDS, LIGHT, LIGHT_MODES, LIGHT_NUMBERS, MAX_LAYERS, MIN_FIRMWARE, MSG_LEN, N_KEYS, N_LAYER_LEDS, N_LEDS, OFF_KEY, OFF_LAYER, REPORT_ID, SETTING_LAYER_RGB, USB_PID, USB_VID
 from vbmacropad.core.keys import KEY_NAME, MEDIA_LABEL, display_key, key_label, key_short
 from vbmacropad.core.actions import _signed
 from vbmacropad.core.protocol import decode, decode_light, encode, encode_light, message, same_binding, send_order
@@ -324,8 +324,8 @@ class Macropad:
         self.send([CMD_LIGHT_WRITE, 0xB1, seconds, mode] + [v for rgb in colors for v in rgb])
 
     def live_led(self, key, rgb, seconds=0):
-        """Show a colour on one key (1..16) without storing it; it disappears after `seconds` (0 = stays)."""
-        if not 1 <= key <= N_LEDS or not 0 <= seconds <= 255:
+        """Show a colour on one key (1..16) or layer LED (17..19) without storing it; it disappears after `seconds` (0 = stays)."""
+        if not 1 <= key <= N_LEDS + N_LAYER_LEDS or not 0 <= seconds <= 255:
             raise ValueError(key)
         self.send([CMD_LIVE, 1, key, rgb[0], rgb[1], rgb[2], seconds])
 
@@ -364,8 +364,43 @@ class Macropad:
             if r[OFF_KEY] == BUTTON_KEY and r[OFF_LAYER] == layer:
                 return decode(r)
 
-    def write_button(self, actions):
+    # -- did the macropad really store it? Reading back only shows its RAM; the flash can be full.
+    STORAGE_FULL = -251                         # VM_WRITE_OVERFLOW of the chip's settings flash
+    LIGHT_SAVE_WAIT = 1.3                       # the firmware stores lighting 1 s after the last change
+
+    def save_errors(self):
+        """(failed flash writes since the start, last one as entry | code << 16), or None if the firmware cannot
+        tell (manufacturer's firmware, custom firmware before v17 always reports 0)."""
+        if getattr(self, "_no_save_errors", False):
+            return None
+        info = self.system_info()
+        if info is None:
+            self._no_save_errors = True         # no answer at all: do not wait for it again
+            return None
+        return info.get("save_errors", 0), info.get("save_error_id", 0)
+
+    def check_stored(self, before, wait=0.5):
+        """Raise DeviceError if the macropad failed to store something since `before` (from save_errors())."""
+        if before is None:
+            return
+        time.sleep(wait)                        # the firmware stores in its 10 ms task, after the commit
+        after = self.save_errors()
+        if not after or after[0] <= before[0]:
+            return
+        entry, code = after[1] & 0xFFFF, after[1] >> 16
+        code = code - 0x10000 if code >= 0x8000 else code
+        log.error("Speichern im Makropad fehlgeschlagen: %d Fehler, zuletzt Eintrag %d, Code %d",
+                  after[0] - before[0], entry, code)
+        if code == self.STORAGE_FULL:
+            raise DeviceError(T("Der Speicher des Makropads ist voll: die Änderungen gelten nur bis zum Ausstecken. "
+                                "Lange Tastenfolgen oder Belegungen auf nicht genutzten Ebenen entfernen und "
+                                "erneut anwenden."))
+        raise DeviceError(T("Das Makropad konnte nicht alles dauerhaft speichern (Eintrag {entry}, Fehler {code}); "
+                            "die Änderungen gelten nur bis zum Ausstecken.").format(entry=entry, code=code))
+
+    def write_button(self, actions, check=True):
         """{layer: Action} for the layer button; written, saved and read back."""
+        before = self.save_errors() if check else None
         for layer, action in sorted(actions.items()):
             log.info("Schreibe Ebenentaste, Ebene %d: %s", layer, action.to_text())
             self.send(encode(BUTTON_KEY, layer, action))
@@ -376,6 +411,7 @@ class Macropad:
             if encode(BUTTON_KEY, layer, got) != encode(BUTTON_KEY, layer, action):
                 raise DeviceError(T("Prüfung fehlgeschlagen: {what} stimmt nach dem Schreiben nicht.")
                                   .format(what=T("Ebenentaste")))
+        self.check_stored(before)
 
     def read_setup(self, names=None):
         """(Setup, raw key records): everything stored on the macropad. Call detect_layers() first."""
@@ -401,13 +437,14 @@ class Macropad:
         if long_keys and self.build_number() is None:
             raise DeviceError(T("Folgen mit mehr als {n} Einträgen kann die Hersteller-Firmware nicht.")
                               .format(n=MAX_ENTRIES))
+        before = self.save_errors()
         if changes.settings:
             self.revert_settings()                  # a preview must not look like the stored value
         if changes.pool is not None:
             self.write_extra(changes.pool)
-        self.write_changes(changes.keys)
+        self.write_changes(changes.keys, check=False)
         if changes.button:
-            self.write_button(changes.button)
+            self.write_button(changes.button, check=False)
         if changes.lights:
             self.write_lights(changes.lights, show=show)
         for number, value in sorted(changes.settings.items()):
@@ -419,6 +456,7 @@ class Macropad:
             if not info or info[2] != changes.mask:
                 raise DeviceError(T("Prüfung fehlgeschlagen: {what} stimmt nach dem Schreiben nicht.")
                                   .format(what=T("Eingeschaltete Ebenen")))
+        self.check_stored(before, self.LIGHT_SAVE_WAIT if changes.lights else 0.5)
 
     def _read_extra_part(self, offset):
         self._drain()
@@ -489,11 +527,13 @@ class Macropad:
         self.send(COMMIT)
         time.sleep(self.COMMIT_WAIT)
 
-    def write_changes(self, changes, verify=True):
-        """changes: {(layer, key_id): Action}. Writes, commits and reads back the touched layers."""
+    def write_changes(self, changes, verify=True, check=True):
+        """changes: {(layer, key_id): Action}. Writes, commits and reads back the touched layers; with `check`
+        also makes sure the macropad stored them in its flash (see check_stored)."""
         if not changes:
             return
         self.check_supported()
+        before = self.save_errors() if check else None
         wanted = {}
         for (layer, key_id), action in sorted(changes.items()):
             msg = encode(key_id, layer, action)
@@ -511,6 +551,7 @@ class Macropad:
                         raise DeviceError(T("Prüfung fehlgeschlagen: {what} stimmt nach dem Schreiben "
                                             "nicht.").format(what=f"{T('Ebene {n}').format(n=layer)}, "
                                                               f"{key_label(key_id)}"))
+        self.check_stored(before)
 
 # ---------------------------------------------------------------- key press listener (key test)
 class EventListener:
