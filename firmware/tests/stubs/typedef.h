@@ -1,0 +1,13 @@
+/* Stand-in for the SDK types, only for the tests on the PC */
+#pragma once
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+typedef uint8_t u8;
+typedef uint16_t u16;
+typedef uint32_t u32;
+typedef int8_t s8;
+typedef int16_t s16;
+typedef int32_t s32;
+#define BIT(n) (1u << (n))
+#define AT_VOLATILE_RAM_CODE

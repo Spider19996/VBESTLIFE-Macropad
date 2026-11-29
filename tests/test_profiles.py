@@ -1,12 +1,18 @@
 """Offline tests for named profiles and keys with several actions."""
 import os, sys, tempfile, unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sandbox  # noqa: E402,F401  (must come before the program is imported)
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["MACROPAD_LANG"] = "en"
 
-import macropad_core as c  # noqa: E402
-import macropad_kde as kde  # noqa: E402
-import macropad_profiles as profiles  # noqa: E402
+from vbmacropad import core as c  # noqa: E402
+from vbmacropad.core.setup import Setup  # noqa: E402
+from vbmacropad.services import backups as bk  # noqa: E402
+from vbmacropad.desktop import kde  # noqa: E402
+from vbmacropad.services import profiles  # noqa: E402
+from vbmacropad.storage import folders
 
 STEPS = [("url", "example.org", ""), ("wait", "1,5", ""), ("command", "echo hi", "")]
 
@@ -14,14 +20,14 @@ STEPS = [("url", "example.org", ""), ("wait", "1,5", ""), ("command", "echo hi",
 class Isolated(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.old = kde.TABLE, kde.LOCKS, kde.key_owner, c.data_dir
+        self.old = kde.TABLE, kde.LOCKS, kde.key_owner, folders.data_dir
         kde.TABLE = os.path.join(self.tmp.name, "t.json")
         kde.LOCKS = os.path.join(self.tmp.name, "locks.json")
         kde.key_owner = lambda letter: ""
-        c.data_dir = lambda: self.tmp.name
+        folders.data_dir = lambda: self.tmp.name
 
     def tearDown(self):
-        kde.TABLE, kde.LOCKS, kde.key_owner, c.data_dir = self.old
+        kde.TABLE, kde.LOCKS, kde.key_owner, folders.data_dir = self.old
         self.tmp.cleanup()
 
 
@@ -72,21 +78,51 @@ class Profiles(Isolated):
         lights = {layer: (1, [(layer, 2, 3)] * 16) for layer in c.LAYERS}
         return cfg, lights, letter
 
-    def test_round_trip_with_lighting_and_function(self):
+    def whole(self):
         cfg, lights, letter = self.setup_data()
-        profiles.save("Work", cfg, lights)
+        button = {n: c.parse_action("layer:next") for n in c.LAYERS}
+        button[2] = kde.action_for(letter)
+        return Setup(keys=cfg, lights=lights, button=button, settings={15: 5}, mask=3, names={2: "Games"}), letter
+
+    def current(self):
+        """What a freshly read macropad looks like."""
+        return Setup(button={n: c.Action() for n in c.LAYERS}, settings={15: 0}, mask=7)
+
+    def test_round_trip_keeps_everything_a_profile_contains(self):
+        setup, _ = self.whole()
+        profiles.save("Work", setup)
         os.remove(kde.TABLE)                                    # e.g. a new installation
-        loaded, loaded_lights = profiles.load("Work")
-        self.assertFalse(c.diff(cfg, loaded))
-        self.assertEqual({k: (m, [tuple(x) for x in v]) for k, (m, v) in loaded_lights.items()}, lights)
-        letter = kde.letter_of(loaded[2][3])
+        loaded = profiles.load("Work", self.current())
+        self.assertFalse(c.diff(setup.keys, loaded.keys))
+        self.assertEqual(loaded.lights, setup.lights)
+        self.assertEqual(loaded.names, {2: "Games"})
+        self.assertEqual(loaded.button[1].to_text(), "layer:next")
+        self.assertEqual((loaded.settings, loaded.mask), ({15: 0}, 7))      # device preferences stay
+        letter = kde.letter_of(loaded.button[2])
         self.assertEqual(kde.load()[letter]["value"], "echo hi")
         self.assertIn(letter, {kde.letter_of(a) for a in profiles.all_actions()})
 
+    def test_backup_also_restores_settings_and_layers(self):
+        setup, _ = self.whole()
+        file = os.path.join(self.tmp.name, "b.json")
+        bk.save_backup(file, bk.backup_data(bk.raw_of(setup.keys), setup=setup))
+        loaded = bk.load_into(file, self.current())
+        self.assertEqual((loaded.settings, loaded.mask, loaded.names), ({15: 5}, 3, {2: "Games"}))
+
+    def test_old_backups_leave_the_new_parts_alone(self):
+        setup, _ = self.whole()
+        file = os.path.join(self.tmp.name, "old.json")
+        bk.save_backup(file, bk.backup_data(bk.raw_of(setup.keys), lights=setup.lights))
+        base = self.current()
+        base.names = {1: "Mine"}
+        loaded = bk.load_into(file, base)
+        self.assertEqual((loaded.button, loaded.settings, loaded.mask, loaded.names),
+                         (base.button, base.settings, base.mask, base.names))
+
     def test_rename_delete_and_names(self):
-        cfg, lights, _ = self.setup_data()
-        profiles.save("b", cfg, lights)
-        profiles.save("A", cfg, lights)
+        setup, _ = self.whole()
+        profiles.save("b", setup)
+        profiles.save("A", setup)
         self.assertEqual(profiles.names(), ["A", "b"])
         with self.assertRaises(ValueError):
             profiles.rename("b", "A")
@@ -98,11 +134,14 @@ class Profiles(Isolated):
                 profiles.clean_name(bad)
 
     def test_new_key_combinations_reach_stored_profiles(self):
-        cfg, lights, letter = self.setup_data()
-        profiles.save("Work", cfg, lights)
+        setup, letter = self.whole()
+        profiles.save("Work", setup)
         mapping = kde.move_functions([letter], {letter})
         profiles.remap(mapping)
         self.assertEqual(kde.letter_of(profiles.peek("Work")[2][3]), mapping[letter])
+        loaded = profiles.load("Work", self.current())
+        self.assertEqual(kde.letter_of(loaded.button[2]), mapping[letter])
+        self.assertEqual(loaded.names, {2: "Games"})
 
 
 if __name__ == "__main__":

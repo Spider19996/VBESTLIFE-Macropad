@@ -2,3 +2,10 @@ __pycache__/
 *.pyc
 *.log
 .claude/
+private/
+# firmware: never commit downloads, builds or flash dumps (a dump contains the manufacturer's firmware)
+firmware/external/
+firmware/build/
+firmware/backups/
+firmware/**/*.bin
+firmware/src/macropad_version.h

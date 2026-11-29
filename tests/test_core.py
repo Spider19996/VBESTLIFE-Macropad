@@ -1,10 +1,15 @@
 """Offline tests for the message format (no device needed): python3 -m unittest discover tests"""
 import os, sys, tempfile, unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sandbox  # noqa: E402,F401  (must come before the program is imported)
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["MACROPAD_LANG"] = "en"
 
-import macropad_core as c  # noqa: E402
+from vbmacropad import core as c  # noqa: E402
+from vbmacropad.device import macropad as hw
+from vbmacropad.services import backups as bk
 
 
 class Encode(unittest.TestCase):
@@ -38,7 +43,7 @@ class Encode(unittest.TestCase):
 
     def test_too_long(self):
         with self.assertRaises(ValueError):
-            c.parse_action("text:" + "a" * 19)
+            c.parse_action("text:" + "a" * 73)
 
     def test_off(self):
         # not assigned = keyboard binding without keys (kind 0 would keep the old keys)
@@ -76,8 +81,8 @@ class RoundTrip(unittest.TestCase):
         raw = {lay: [c.encode(k + 1, lay, a) for k, a in enumerate(acts)] for lay, acts in cfg.items()}
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "b.json")
-            c.save_backup(p, c.backup_data(raw, 12, (1, 2)))
-            back = c.load_backup(p)
+            bk.save_backup(p, bk.backup_data(raw, 12, (1, 2)))
+            back = bk.load_backup(p)
         self.assertEqual(c.diff(cfg, back), {})
 
     def test_diff(self):
@@ -148,8 +153,8 @@ class Lighting(unittest.TestCase):
         raw = {1: [c.encode(1, 1, c.Action())]}
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "b.json")
-            c.save_backup(p, c.backup_data(raw, 11, (16, 3), lights))
-            self.assertEqual(c.load_backup_lights(p), lights)
+            bk.save_backup(p, bk.backup_data(raw, 11, (16, 3), lights))
+            self.assertEqual(bk.load_backup_lights(p), lights)
 
     def test_shown_layer_is_sent_last(self):
         lights = {1: 0, 2: 0, 3: 0}
@@ -158,7 +163,7 @@ class Lighting(unittest.TestCase):
 
     def test_invalid_values(self):
         with self.assertRaises(ValueError):
-            c.encode_light(1, 9, [(0, 0, 0)] * 16)
+            c.encode_light(1, 14, [(0, 0, 0)] * 16)           # 14: first mode that does not exist
 
 
 class Labels(unittest.TestCase):
@@ -182,15 +187,46 @@ class Discovery(unittest.TestCase):
             node("hidraw1", "0000514C:00008850", c.CONFIG_DESC_START + b"\x09\x02")
             node("hidraw2", "0000514C:00008850", bytes.fromhex("05010906a101"))
             node("hidraw3", "000031E3:00001302", c.CONFIG_DESC_START)      # some other keyboard
-            old = c.SYSFS
-            c.SYSFS = d
+            old = hw.SYSFS
+            hw.SYSFS = d
             try:
-                devs = c.find_devices()
+                devs = hw.find_devices()
             finally:
-                c.SYSFS = old
+                hw.SYSFS = old
         self.assertEqual(len(devs), 1)
         self.assertEqual(devs[0]["path"], "/dev/hidraw1")
         self.assertEqual(devs[0]["events"], "/dev/hidraw2")
+
+
+class FreeRam(unittest.TestCase):
+    def test_page_size_follows_from_the_probe(self):
+        self.assertEqual(hw.free_ram(200, 192, 29368), 200 * 128)
+        self.assertEqual(hw.free_ram(200, 191, 29368), 200 * 128)       # one extra page for bookkeeping
+
+    def test_numbers_that_do_not_fit_are_not_shown(self):
+        for pages, probe in ((200, 200), (200, 0), (524, 523)):               # last: more than there is
+            self.assertIsNone(hw.free_ram(pages, probe, 29368))
+
+
+class IdleTime(unittest.TestCase):
+    def pad(self, stored):
+        pad = hw.Macropad.__new__(hw.Macropad)
+
+        def setting(number, value=None):
+            if value is not None:
+                stored[number] = value
+            return stored[number]
+        pad.setting = setting
+        return pad
+
+    def test_minutes_and_seconds(self):
+        stored = {15: 0, 6: 0}
+        self.assertTrue(self.pad(stored).set_idle_time(5 * 60 + 30))
+        self.assertEqual(stored, {15: 5, 6: 130})
+        self.assertEqual(self.pad(stored).idle_time(), 330)
+
+    def test_old_values_in_the_seconds_slot_count_as_zero(self):
+        self.assertEqual(self.pad({15: 2, 6: 1}).idle_time(), 120)
 
 
 if __name__ == "__main__":

@@ -13,8 +13,8 @@ as_root() { if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi; }
 
 if [ "$1" = "--uninstall" ]; then
     say "Removing the macropad tool (your backups in ~/.local/share/vbestlife-macropad stay)"
-    command -v systemctl >/dev/null 2>&1 && python3 -B tools/macropad_listen.py remove || true
-    command -v kbuildsycoca6 >/dev/null 2>&1 && python3 -B tools/macropad_kde.py remove || true
+    command -v systemctl >/dev/null 2>&1 && python3 -B bin/macropad_listen.py remove || true
+    command -v kbuildsycoca6 >/dev/null 2>&1 && python3 -B bin/macropad_kde.py remove || true
     rm -f "$ICON" "$DESKTOP" "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/vbestlife-macropad.desktop"
     [ -f "$RULE" ] && as_root rm -f "$RULE" && as_root udevadm control --reload-rules
     echo "Done. You can delete this folder now."
@@ -52,6 +52,6 @@ sed "s|@APPDIR@|$APPDIR|" packaging/vbestlife-macropad.desktop > "$DESKTOP"
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 
 say "Done!"
-echo "Start 'Macropad' from your application menu (or run: python3 tools/macropad_gui.py)."
+echo "Start 'Macropad' from your application menu (or run: python3 bin/macropad_gui.py)."
 echo "If the program does not find the macropad, unplug it and plug it in again."
 echo "Do not move or delete this folder - the menu entry points to it."

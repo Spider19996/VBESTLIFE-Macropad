@@ -1,11 +1,14 @@
 """Offline tests for the macro library and factory defaults: python3 -m unittest discover tests"""
 import json, os, sys, tempfile, unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sandbox  # noqa: E402,F401  (must come before the program is imported)
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["MACROPAD_LANG"] = "en"
 
-import macropad_core as c  # noqa: E402
-import macropad_library as lib  # noqa: E402
+from vbmacropad import core as c  # noqa: E402
+from vbmacropad.services import library as lib  # noqa: E402
 
 
 class Library(unittest.TestCase):

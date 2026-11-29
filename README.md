@@ -10,19 +10,62 @@ The device: [VBESTLIFE macropad on Amazon](https://www.amazon.de/dp/B0GLGPLB7F)
 > Every write is preceded by an automatic backup and verified by reading back, but there is no warranty.
 
 <p align="center">
-  <img src="docs/screenshots/keys.png" width="59%" alt="Keys, knobs and the function list">
+  <img src="docs/screenshots/keys.png" width="59%" alt="Keys, knobs, gestures and the function list">
   <img src="docs/screenshots/lighting.png" width="39%" alt="Lighting">
+</p>
+<p align="center">
+  <img src="docs/screenshots/layers.png" width="59%" alt="Layers with names, colours and automatic switching">
+  <img src="docs/screenshots/gestures.png" width="39%" alt="Gestures, knobs and the extra memory">
 </p>
 <p align="center">
   <img src="docs/screenshots/profiles.png" width="59%" alt="Named profiles">
 </p>
 
+## Manufacturer's firmware or custom firmware
+
+**The full range of functions only works with our custom firmware.** With the manufacturer's firmware
+only part of it works. The program checks which firmware is on the connected macropad: with the manufacturer's it
+says so and greys out everything that firmware cannot do. The program knows only these two states and
+expects the custom firmware to be the current one. 
+
+The custom firmware is in [`firmware/`](firmware/README.md), as source code: how to back up the factory
+firmware, build and install. The program itself does not flash anything.
+
+| Works with the manufacturer's firmware | Needs the custom firmware |
+|---|---|
+| Keys and knobs on 3 layers: combinations, sequences with pauses, text, media, mouse, microphone mute | Up to 8 layers, switching layers off, layer functions on keys, reassigning the layer button |
+| The 6 basic lighting effects and a colour per key | Further effects, their settings and the preview on the macropad |
+| Profiles, library, backups, undo, key test | Switching the layer from the PC, automatically on events, notification on layer changes |
+| Audio and start functions through KDE, Home Assistant for keys assigned to it | In Home Assistant: any key without that assignment, and control of the LEDs |
+| | LEDs off after a pause, start animation, brightness, layer colours, microphone and volume display |
+| | Memory, clock and uptime in the info window |
+| | Holding, double click, two keys together, turning a pressed knob |
+| | Repeat and on/off per key, long macros, reversed and accelerated knobs |
+
+## Gestures, knobs and the extra memory (custom firmware)
+
+Above the function list choose when a function applies: *press*, *hold*, *double click*, *together with a
+second key*, or for knob turns *while the knob is pressed*. For the normal press you can switch on *repeat*
+and *on/off* (together: the function keeps running until the key is pressed again). The macropad does all of
+this itself, without the program running. Keys without any of these react immediately as before; a key with
+one of them can only act once it is clear what was meant (released, held long enough, second click or
+second key). Typical effects: with *double click* a single click arrives after the double click time.
+
+*Gestures and knobs* sets the two times, reverses knobs and makes quick turns count several times.
+
+Key sequences can be up to 72 entries long (18 for gesture functions and with the manufacturer's
+firmware). Everything beyond the normal assignment shares an **extra memory of 1856 bytes**: a simple extra
+function takes about 13 bytes, a macro of full length about 170. The window shows how full it is and lists
+the entries by size. A change that no longer fits is not made, nothing else is touched.
+
 ## Features
 
-- 16 keys and 3 knobs (turn left, press, turn right), 3 layers
+- 16 keys and 3 knobs (turn left, press, turn right), 3 layers (up to 8 with the custom firmware)
+- Own names for the layers, also shown in the notification when the layer changes
+- Everything, also the settings stored on the macropad, is written only with *Apply* and can be undone before
 - Key combinations (`Ctrl+C`), key sequences, typing text (German or US keyboard layout)
 - A pause of its own before every step of a sequence (up to 18 steps), run by the macropad itself
-- All functions in one list with a search field; click an entry or drag it onto a key
+- All functions in one list with a search field (one menu open at a time); click an entry or drag it onto a key
 - Key picker with all keys, including F13–F24 and the numpad
 - 68 media, program, browser and system functions; special keys (Undo, Copy, Help, Power, …)
 - Mouse clicks, wheel and pointer movement, with Ctrl/Shift/Alt; microphone mute and volume
@@ -44,8 +87,10 @@ The device: [VBESTLIFE macropad on Amazon](https://www.amazon.de/dp/B0GLGPLB7F)
 - Undo / redo (Ctrl+Z, Ctrl+Shift+Z) for changes that are not written yet
 - Backups and library files also keep the audio and start functions
 - Tray icon, autostart, single instance, crash report
-- Log window (filter, copy, verbose mode), info window, adjustable number of backups, choice between several macropads
-- Command line: `tools/macropad.py` (read, backup, restore, write with `--apply`)
+- Log window (filter, copy, verbose mode), adjustable number of backups, choice between several macropads
+- Info window with firmware version and chip (memory, clock and uptime with the custom firmware)
+- LEDs can switch off after a chosen time (minutes and seconds) without input (custom firmware, also without the program)
+- Command line: `bin/macropad.py` (read, backup, restore, write with `--apply`)
 
 ## Microphone (mute, louder, quieter)
 
@@ -69,7 +114,7 @@ Meta+Ctrl+Alt+letter, commands run by `pactl`). KDE runs them; this program does
 
 *Other output*: choose two outputs; the function always controls the one that is **not** active. Put
 the normal *Volume up / down / mute* on your main knob (that always follows the active output) and
-*Other output* on a second knob. KDE calls `tools/macropad_kde.py` for it, so keep the folder where
+*Other output* on a second knob. KDE calls `bin/macropad_kde.py` for it, so keep the folder where
 it is. Nothing is written to the macropad when you switch outputs.
 
 Only this entry is changed. Remove it in the settings, or with `./install.sh --uninstall`.
@@ -93,7 +138,7 @@ that fails does not stop the following ones. All steps are shown in full before 
 
 ## Profiles
 
-The *Profiles* tab stores the complete setup (all 3 layers with lighting) under a name, for example
+The *Profiles* tab stores the complete setup (all layers with layer button, lighting and layer names) under a name, for example
 "Work" and "Games". *Apply to the macropad* writes only what differs; the profile matching the keys on
 the device is marked. With the tray icon enabled, profiles can be switched from its menu.
 
@@ -186,23 +231,23 @@ Please keep the folder where it is, the menu entry points to it. To remove every
 ## Using the command line (optional)
 
 ```bash
-python3 tools/macropad_gui.py --demo                  # look around without a macropad
-python3 tools/macropad.py info                        # firmware and layout
-python3 tools/macropad.py show 1                      # assignment of layer 1
-python3 tools/macropad.py set 1 k1 keys:ctrl+c        # dry run
-python3 tools/macropad.py set 1 k1 keys:ctrl+c --apply
-python3 tools/macropad.py set 1 r1r media:vol-up --apply   # knob 1 turn right
-python3 tools/macropad.py events                      # key test
-python3 tools/macropad.py --help
+python3 bin/macropad_gui.py --demo                  # look around without a macropad
+python3 bin/macropad.py info                        # firmware and layout
+python3 bin/macropad.py show 1                      # assignment of layer 1
+python3 bin/macropad.py set 1 k1 keys:ctrl+c        # dry run
+python3 bin/macropad.py set 1 k1 keys:ctrl+c --apply
+python3 bin/macropad.py set 1 r1r media:vol-up --apply   # knob 1 turn right
+python3 bin/macropad.py events                      # key test
+python3 bin/macropad.py --help
 ```
 
-Settings (language, orientation, tray, autostart): button at the bottom right. Or `MACROPAD_LANG=en python3 tools/macropad_gui.py`.
+Settings (language, orientation, tray, autostart): button at the bottom right. Or `MACROPAD_LANG=en python3 bin/macropad_gui.py`.
 
 ## Safety
 
 - Before every write the old state is saved to `~/.local/share/vbestlife-macropad/backups/`
   (the newest 10 are kept, adjustable from 3 to 100; the standard backup `original-…` with the initial state is always kept in addition). Afterwards the keys are read back and compared.
-- Restore: `python3 tools/macropad.py restore FILE --apply`, or *Backup* tab in the window.
+- Restore: `python3 bin/macropad.py restore FILE --apply`, or *Backup* tab in the window.
 - Log file: `~/.local/state/vbestlife-macropad/macropad.log` (`--debug` logs every message).
 
 ## Protocol
@@ -210,11 +255,39 @@ Settings (language, orientation, tray, autostart): button at the bottom right. O
 The USB protocol is documented in [docs/PROTOCOL.md](docs/PROTOCOL.md). Notes from other models and
 firmware versions are welcome.
 
+## Code layout
+
+```
+bin/            start scripts (menu entry, autostart, KDE and the background service point here)
+firmware/       the custom firmware: sources, build and flash tools (see firmware/README.md)
+vbmacropad/     the program
+  core/         what a configuration is: keys, actions, messages, the Setup being edited (no files, no Qt)
+  device/       talking to the macropad over USB
+  storage/      files: settings, layer names, folders
+  homeassistant/ MQTT and the connection to Home Assistant
+  desktop/      KDE shortcuts, events, windows, what is installed
+  services/     use cases on top of these: backups, profiles, library, background service
+  gui/          the window: window/ (one file per tab), widgets/, dialogs/, tabs/
+  i18n/         translations (source texts are German)
+scripts/        developer helpers
+tests/          offline tests
+packaging/      menu entry, icon, udev rule
+docs/           protocol and screenshots
+```
+
+Each layer uses only the layers above it in this list; `tests/test_architecture.py` checks this. All
+changes made in the window go into one `Setup` (`core/setup.py`), which is why undo, "Apply", backups and
+profiles work the same for keys, lighting, the layer button and the settings stored on the macropad.
+
 ## Tests
 
 ```bash
 python3 -m unittest discover tests
+python3 scripts/check_i18n.py
 ```
+
+Every test file imports `tests/sandbox.py` first, so tests never touch real settings or backups. Do the
+same in new test files.
 
 ## License
 

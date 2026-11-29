@@ -1,13 +1,17 @@
 """Tests for telling apart single, double and long presses and the release (no device needed)."""
 import os, sys, tempfile, unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sandbox  # noqa: E402,F401  (must come before the program is imported)
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["MACROPAD_LANG"] = "en"
 
-import macropad_core as c  # noqa: E402
-import macropad_kde as kde  # noqa: E402
-import macropad_listen as listen  # noqa: E402
-import macropad_mqtt as mqtt  # noqa: E402
+from vbmacropad import core as c  # noqa: E402
+from vbmacropad.desktop import kde  # noqa: E402
+from vbmacropad.services import ha_service as listen  # noqa: E402
+from vbmacropad.homeassistant import lock  # noqa: E402
+from vbmacropad.homeassistant import mqtt  # noqa: E402
 
 
 def run(gestures, steps, until=5.0):
@@ -125,14 +129,14 @@ class Reports(unittest.TestCase):
         old = os.environ.get("XDG_RUNTIME_DIR")
         os.environ["XDG_RUNTIME_DIR"] = self.tmp.name
         try:
-            self.assertFalse(listen.listening())
-            fd = listen.take_lock()
+            self.assertFalse(lock.listening())
+            fd = lock.take_lock()
             listen._state(fd, "waiting")
-            self.assertFalse(listen.listening())            # no macropad: KDE keeps sending itself
+            self.assertFalse(lock.listening())            # no macropad: KDE keeps sending itself
             listen._state(fd, "open")
-            self.assertTrue(listen.listening())
+            self.assertTrue(lock.listening())
             os.close(fd)
-            self.assertFalse(listen.listening())
+            self.assertFalse(lock.listening())
         finally:
             if old is None:
                 del os.environ["XDG_RUNTIME_DIR"]

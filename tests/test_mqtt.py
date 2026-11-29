@@ -1,12 +1,15 @@
 """Tests for the Home Assistant connection, against a small fake broker on this computer."""
 import base64, json, os, socket, stat, sys, tempfile, threading, unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sandbox  # noqa: E402,F401  (must come before the program is imported)
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["MACROPAD_LANG"] = "en"
 
-import macropad_core as c  # noqa: E402
-import macropad_kde as kde  # noqa: E402
-import macropad_mqtt as mqtt  # noqa: E402
+from vbmacropad import core as c  # noqa: E402
+from vbmacropad.desktop import kde  # noqa: E402
+from vbmacropad.homeassistant import mqtt  # noqa: E402
 
 
 class Broker(threading.Thread):

@@ -1,0 +1,275 @@
+"""Live lighting from the PC and the light settings stored on the macropad (needs firmware support).
+
+LiveController: while the program runs it shows the muted microphone (one key or all LEDs) and a volume
+bar on the keys. The colours are only held in the macropad's RAM and expire on their own, so nothing stays
+lit if the program ends. LightSettingsDialog: both these options and the settings stored on the device.
+"""
+import re, subprocess, time
+
+from PyQt6.QtCore import QObject, QProcess, QTimer
+from PyQt6.QtGui import QColor
+from PyQt6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QFormLayout, QGroupBox,
+                             QHBoxLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout)
+
+from vbmacropad import core as c
+from vbmacropad.i18n import T
+
+TTL = 3                                    # seconds a colour lives on the macropad unless renewed
+RENEW = 1.0
+BAR_TIME = 1.5                             # seconds the volume bar stays after the last change
+# order in which the volume bar fills the 4 x 4 keys: bottom row first, left to right
+BAR_ORDER = [13, 14, 15, 16, 9, 10, 11, 12, 5, 6, 7, 8, 1, 2, 3, 4]
+
+
+def pactl(*args):
+    try:
+        return subprocess.run(["pactl", *args], capture_output=True, text=True, timeout=1,
+                              env={"LC_ALL": "C", "PATH": "/usr/bin:/bin",
+                                   **{k: v for k, v in __import__("os").environ.items()
+                                      if k in ("XDG_RUNTIME_DIR", "PULSE_SERVER", "HOME")}}).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def mic_muted():
+    out = pactl("get-source-mute", "@DEFAULT_SOURCE@")
+    return "yes" in out if "Mute:" in out else None
+
+
+def _volume(kind, name):
+    found = re.findall(r"(\d+)%", pactl(f"get-{kind}-volume", name))
+    if not found:
+        return None
+    return max(int(x) for x in found), "yes" in pactl(f"get-{kind}-mute", name)
+
+
+def volume():
+    """(percent, muted) of the default output, or None."""
+    return _volume("sink", "@DEFAULT_SINK@")
+
+
+def mic_volume():
+    """(percent, muted) of the default microphone, or None."""
+    return _volume("source", "@DEFAULT_SOURCE@")
+
+
+# colours of the two bars: lower half..8 keys, next 4, top 4 - so output and microphone are easy to tell apart
+OUTPUT_COLORS = ((0, 255, 60), (255, 160, 0), (255, 0, 0))
+MIC_COLORS = ((0, 90, 255), (170, 0, 255), (255, 0, 0))
+
+
+def bar_colors(percent, muted, colors=OUTPUT_COLORS):
+    """{key: (r, g, b)} of the volume bar; all 16 keys so that the light effect does not shine through."""
+    lit = 0 if muted or percent <= 0 else max(1, min(16, round(percent * 16 / 100)))
+    out = {}
+    for i, key in enumerate(BAR_ORDER):
+        on = i < lit
+        out[key] = colors[2 if i >= 12 else 1 if i >= 8 else 0] if on else (0, 0, 0)
+    if muted:
+        out = {key: (60, 0, 0) for key in BAR_ORDER}
+    return out
+
+
+def wanted_colors(opts, muted, bar):
+    """What the PC wants to show right now: {key: rgb}. The muted microphone wins over the volume bar."""
+    out = dict(bar or {})
+    if muted and opts["mic"] == "all":
+        out = {key: tuple(opts["mic_rgb"]) for key in range(1, c.N_LEDS + 1)}
+    elif muted and opts["mic"] == "key":
+        out[opts["mic_key"]] = tuple(opts["mic_rgb"])
+    return out
+
+
+DEFAULTS = {"mic": "off", "mic_key": 16, "mic_rgb": [255, 0, 0], "volume_bar": False, "mic_bar": False}
+# option name -> (reads the volume, colours of its bar)
+BARS = {"volume_bar": (lambda: volume(), OUTPUT_COLORS), "mic_bar": (lambda: mic_volume(), MIC_COLORS)}
+
+
+class LiveController(QObject):
+    def __init__(self, window, load, save):
+        super().__init__(window)
+        self.window, self.save = window, save
+        self.opts = {**DEFAULTS, **(load().get("live") or {})}
+        self.shown = {}                    # {key: rgb} currently overlaid on the macropad
+        self.supported = False
+        self.last = {}                             # option name -> last seen (percent, muted)
+        self.bar, self.bar_until, self.renewed = None, 0.0, 0.0
+        self.timer = QTimer(self)                  # renews the colours and ends the volume bar
+        self.timer.setInterval(250)
+        self.timer.timeout.connect(self.tick)
+        self.soon = QTimer(self)                   # several events at once -> one update
+        self.soon.setSingleShot(True)
+        self.soon.setInterval(5)
+        self.soon.timeout.connect(self.tick)
+        self.events = None                         # "pactl subscribe": the sound system reports changes at once
+
+    def set_option(self, name, value):
+        self.opts[name] = value
+        self.save("live", self.opts)
+        self.last = {}
+        self.watch_sound()
+        self.tick()
+
+    def set_supported(self, on):
+        self.supported = on
+        if on and not self.window.demo:
+            self.timer.start()
+        else:
+            self.timer.stop()
+            self.shown = {}
+        self.watch_sound()
+
+    def watch_sound(self):
+        """Listen for changes of the sound system only while an option needs it."""
+        want = self.timer.isActive() and (self.opts["mic"] != "off" or any(self.opts[n] for n in BARS))
+        if want and self.events is None:
+            self.events = QProcess(self)
+            self.events.readyReadStandardOutput.connect(self.sound_event)
+            env = self.events.processEnvironment().systemEnvironment()
+            env.insert("LC_ALL", "C")
+            self.events.setProcessEnvironment(env)
+            self.events.start("pactl", ["subscribe"])
+            self.last = {name: read() for name, (read, _) in BARS.items() if self.opts[name]}
+        elif not want and self.events is not None:
+            proc, self.events = self.events, None
+            proc.kill()
+            proc.waitForFinished(500)
+            proc.deleteLater()
+
+    def sound_event(self):
+        text = bytes(self.events.readAllStandardOutput()).decode(errors="replace") if self.events else ""
+        if re.search(r"'change' on (sink|source|server) ", text) and not self.soon.isActive():
+            self.soon.start()
+
+    def tick(self):
+        if not self.supported or self.window.worker:
+            return
+        now = time.monotonic()
+        muted = bool(mic_muted()) if self.opts["mic"] != "off" else False
+        for name, (read, colors) in BARS.items():
+            if not self.opts[name]:
+                continue
+            current, before = read(), self.last.get(name)
+            if current and before and current != before:
+                self.bar, self.bar_until = bar_colors(*current, colors), now + BAR_TIME
+            self.last[name] = current or before
+        if self.bar and now >= self.bar_until:
+            self.bar = None
+        wanted = wanted_colors(self.opts, muted, self.bar)
+        renew = now - self.renewed >= RENEW
+        gone = [k for k in self.shown if k not in wanted]
+        new = {k: v for k, v in wanted.items() if renew or self.shown.get(k) != v}
+        if renew:
+            self.renewed = now
+        if not gone and not new:
+            return
+
+        def send(pad):
+            for key in gone:
+                pad.live_clear(key)
+            for key, rgb in new.items():
+                pad.live_led(key, rgb, TTL)
+            return True
+        if self.window.with_macropad(send):
+            self.shown = wanted
+        else:
+            self.shown = {}                # unreachable: send everything again later
+
+
+def color_button(rgb, chosen, parent):
+    b = QPushButton()
+
+    def paint(value):
+        name = "#{:02x}{:02x}{:02x}".format(*value)
+        dark = value[0] + value[1] * 2 + value[2] <= 500
+        b.setText(name)
+        b.setStyleSheet(f"background-color: {name}; color: {'white' if dark else 'black'}")
+        b.value = tuple(value)
+
+    def pick():
+        col = QColorDialog.getColor(QColor(*b.value), parent)
+        if col.isValid():
+            paint((col.red(), col.green(), col.blue()))
+            chosen(b.value)
+    paint(rgb)
+    b.clicked.connect(pick)
+    return b
+
+
+class LightSettingsDialog(QDialog):
+    def __init__(self, window, controller):
+        super().__init__(window)
+        self.window, self.controller = window, controller
+        found = window.doc.edit.settings
+        values = {name: found.get(number, 0) for name, number in c.LIGHT_NUMBERS.items()}
+        values["bright"] = values["bright"] or 100
+        values["speed"] = values["speed"] or 5
+        self.setWindowTitle(T("Anzeige und Live-Licht"))
+        root = QVBoxLayout(self)
+
+        box = QGroupBox(T("Live vom PC (solange das Programm läuft)"))
+        form = QFormLayout(box)
+        opts = controller.opts
+        self.mic = QComboBox()
+        for key, text in (("off", "Aus"), ("key", "Eine Taste"), ("all", "Alle LEDs")):
+            self.mic.addItem(T(text), key)
+        self.mic.setCurrentIndex(max(self.mic.findData(opts["mic"]), 0))
+        form.addRow(T("Mikrofon stumm anzeigen:"), self.mic)
+        self.mic_key = QSpinBox()
+        self.mic_key.setRange(1, c.N_LEDS)
+        self.mic_key.setValue(opts["mic_key"])
+        form.addRow(T("Taste:"), self.mic_key)
+        self.mic_color = color_button(opts["mic_rgb"], lambda v: controller.set_option("mic_rgb", list(v)), self)
+        form.addRow(T("Farbe:"), self.mic_color)
+        self.bar = QCheckBox(T("Lautstärke als Balken zeigen, wenn sie sich ändert"))
+        self.bar.setChecked(opts["volume_bar"])
+        form.addRow(self.bar)
+        self.mic_bar = QCheckBox(T("Mikrofonlautstärke als Balken zeigen (Blau/Violett)"))
+        self.mic_bar.setChecked(opts["mic_bar"])
+        self.mic_bar.clicked.connect(lambda on: controller.set_option("mic_bar", on))
+        form.addRow(self.mic_bar)
+        root.addWidget(box)
+        self.live_form = form
+        self.mic.activated.connect(lambda _i: (controller.set_option("mic", self.mic.currentData()),
+                                               self.update_rows()))
+        self.mic_key.valueChanged.connect(lambda v: controller.set_option("mic_key", v))
+        self.bar.clicked.connect(lambda on: controller.set_option("volume_bar", on))
+
+        box = QGroupBox(T("Im Makropad (wird mit „Anwenden“ geschrieben)"))
+        form = QFormLayout(box)
+        for name, label, low, high, step, suffix, scale in (
+                ("bright", "Helligkeit:", 5, 100, 5, " %", 1), ("speed", "Tempo der Lichteffekte:", 1, 10, 1, "", 1),
+                ("flash", "Ebenenfarbe beim Wechsel zeigen:", 0, 5000, 100, " ms", 100)):
+            spin = QSpinBox()
+            spin.setRange(low, high)
+            spin.setSingleStep(step)
+            spin.setSuffix(suffix)
+            if name == "flash":
+                spin.setSpecialValueText(T("aus"))
+            spin.setValue(values[name] * scale)
+            spin.setKeyboardTracking(False)
+            spin.valueChanged.connect(lambda v, n=name, f=scale: self.store(n, round(v / f)))
+            form.addRow(T(label), spin)
+        root.addWidget(box)
+
+        row = QHBoxLayout()
+        self.status = QLabel()
+        self.status.setEnabled(False)
+        row.addWidget(self.status, 1)
+        close = QPushButton(T("Schließen"))
+        close.clicked.connect(self.close)
+        row.addWidget(close)
+        root.addLayout(row)
+        self.update_rows()
+
+    def update_rows(self):
+        mode = self.mic.currentData()
+        for widget, show in ((self.mic_key, mode == "key"), (self.mic_color, mode != "off")):
+            widget.setVisible(show)
+            self.live_form.labelForField(widget).setVisible(show)
+        self.adjustSize()
+
+    def store(self, name, value):
+        self.window.change_settings({c.LIGHT_NUMBERS[name]: value})
+        self.status.setText(T("Wird mit „Anwenden“ ins Makropad geschrieben."))
+

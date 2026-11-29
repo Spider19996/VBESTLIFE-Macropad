@@ -1,10 +1,13 @@
 """Offline tests for the list of system changes."""
 import os, sys, tempfile, unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sandbox  # noqa: E402,F401  (must come before the program is imported)
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["MACROPAD_LANG"] = "en"
 
-import macropad_system as system  # noqa: E402
+from vbmacropad.desktop import system  # noqa: E402
 
 
 class SystemChanges(unittest.TestCase):

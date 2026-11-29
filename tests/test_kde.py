@@ -1,11 +1,14 @@
 """Offline tests for the KDE audio entry (KDE and the audio system are not touched)."""
 import os, sys, tempfile, unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sandbox  # noqa: E402,F401  (must come before the program is imported)
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["MACROPAD_LANG"] = "en"
 
-import macropad_core as c  # noqa: E402
-import macropad_kde as kde  # noqa: E402
+from vbmacropad import core as c  # noqa: E402
+from vbmacropad.desktop import kde  # noqa: E402
 
 
 class Kde(unittest.TestCase):

@@ -1,0 +1,151 @@
+diff --git a/apps/common/device/usb/device/custom_hid.c b/apps/common/device/usb/device/custom_hid.c
+index 5cf3471..aae3424 100644
+--- a/apps/common/device/usb/device/custom_hid.c
++++ b/apps/common/device/usb/device/custom_hid.c
+@@ -66,6 +66,16 @@ static const u8 sHIDDescriptor[] = {
+ };
+ 
+ 
++#if CONFIG_APP_MACROPAD
++// Makropad: Konfigurationskanal (eigene Fassung): Herstellerseite 0xFF00, Report 3, je 64 Bytes ein und aus
++static const u8 sHIDReportDesc[] = {
++    0x06, 0x00, 0xff, 0x09, 0x01, 0xa1, 0x01, 0x85, 0x03,   // Seite, Usage, Collection, Report-ID (vom Tool erwartet)
++    0x15, 0x00, 0x26, 0xff, 0x00, 0x75, 0x08, 0x95, 0x40,   // 64 Bytes 0..255
++    0x09, 0x02, 0x81, 0x02,                                 // Eingabe
++    0x09, 0x02, 0x91, 0x02,                                 // Ausgabe
++    0xc0,
++};
++#else
+ static const u8 sHIDReportDesc[] = {
+     USAGE_PAGE(2, 0x02, 0xff),
+     USAGE(1, 0x02),
+@@ -84,6 +94,7 @@ static const u8 sHIDReportDesc[] = {
+     OUTPUT(1, 0x00),
+     END_COLLECTION,
+ };
++#endif
+ 
+ static u32 get_hid_report_desc_len(u32 index)
+ {
+diff --git a/apps/common/device/usb/device/descriptor.c b/apps/common/device/usb/device/descriptor.c
+index 67026db..ddf7423 100644
+--- a/apps/common/device/usb/device/descriptor.c
++++ b/apps/common/device/usb/device/descriptor.c
+@@ -36,8 +36,13 @@ static const u8 sDeviceDescriptor[] = { //<Device Descriptor
+     0x00,       // bDeviceSubClass: none
+     0x00,       // bDeviceProtocol: none
+     EP0_SETUP_LEN,//EP0_LEN,      // bMaxPacketSize0: 8/64 bytes
++#ifdef MACROPAD_USB_VID
++    LOBYTE(MACROPAD_USB_VID), HIBYTE(MACROPAD_USB_VID), // idVendor: Kennung des Makropads, daran erkennen es Programme
++    LOBYTE(MACROPAD_USB_PID), HIBYTE(MACROPAD_USB_PID), // idProduct
++#else
+     'J', 'L',     // idVendor: 0x4a4c - JL
+     'U', 'A',     // idProduct: chip id
++#endif
+     0x00, 0x01,     // bcdDevice: version 1.0
+     0x01,       // iManufacturer: Index to string descriptor that contains the string <Your Name> in Unicode
+     0x02,       // iProduct: Index to string descriptor that contains the string <Your Product Name> in Unicode
+diff --git a/apps/hid/app_main.c b/apps/hid/app_main.c
+index bbfe936..7d3f933 100644
+--- a/apps/hid/app_main.c
++++ b/apps/hid/app_main.c
+@@ -145,7 +145,10 @@ void app_main()
+ 
+     init_intent(&it);
+ 
+-#if(CONFIG_APP_KEYBOARD)
++#if(CONFIG_APP_MACROPAD)
++    it.name = "macropad";
++    it.action = ACTION_MACROPAD_MAIN;
++#elif(CONFIG_APP_KEYBOARD)
+     it.name = "hid_key";
+     it.action = ACTION_HID_MAIN;
+ #elif (CONFIG_APP_MOUSE_SINGLE)
+diff --git a/apps/hid/board/bd19/Makefile b/apps/hid/board/bd19/Makefile
+index f537452..9ddfcaa 100644
+--- a/apps/hid/board/bd19/Makefile
++++ b/apps/hid/board/bd19/Makefile
+@@ -261,6 +261,7 @@ c_SRC_FILES := \
+ 	../../../../apps/hid/board/bd19/board_ac6329e_demo.c \
+ 	../../../../apps/hid/board/bd19/board_ac6329f_demo.c \
+ 	../../../../apps/hid/board/bd19/board_ac632n_demo.c \
++	../../../../apps/hid/board/bd19/board_ac632n_macropad.c \
+ 	../../../../apps/hid/config/lib_btctrler_config.c \
+ 	../../../../apps/hid/config/lib_btstack_config.c \
+ 	../../../../apps/hid/config/lib_driver_config.c \
+@@ -273,6 +274,12 @@ c_SRC_FILES := \
+ 	../../../../apps/hid/examples/gamebox/gamebox.c \
+ 	../../../../apps/hid/examples/gamebox/key_mapping.c \
+ 	../../../../apps/hid/examples/idle/app_idle.c \
++	../../../../apps/hid/examples/macropad/app_macropad.c \
++	../../../../apps/hid/examples/macropad/macropad_usb.c \
++	../../../../apps/hid/examples/macropad/macropad_keys.c \
++	../../../../apps/hid/examples/macropad/macropad_config.c \
++	../../../../apps/hid/examples/macropad/macropad_extra.c \
++	../../../../apps/hid/examples/macropad/macropad_led.c \
+ 	../../../../apps/hid/examples/keyboard/app_keyboard.c \
+ 	../../../../apps/hid/examples/keyfob/app_keyfob.c \
+ 	../../../../apps/hid/examples/keypage/app_keypage.c \
+diff --git a/apps/hid/board/bd19/board_config.h b/apps/hid/board/bd19/board_config.h
+index 245ece4..29600bf 100644
+--- a/apps/hid/board/bd19/board_config.h
++++ b/apps/hid/board/bd19/board_config.h
+@@ -5,7 +5,8 @@
+  *  板级配置选择
+  */
+ 
+-#define CONFIG_BOARD_AC632N_DEMO
++// #define CONFIG_BOARD_AC632N_DEMO
++#define CONFIG_BOARD_AC632N_MACROPAD // VBESTLIFE-Makropad (eigene Firmware)
+ // #define CONFIG_BOARD_AC6321A_DEMO
+ // #define CONFIG_BOARD_AC6321A_STAND_KEYBOARD//AC6321A+AD15键盘项目,download.bat需要修改添加打包ex_mcu.bin
+ // #define CONFIG_BOARD_AC6321A_MOUSE
+@@ -18,6 +19,7 @@
+ // #define CONFIG_BOARD_AC6329F_DEMO
+ 
+ #include "board_ac632n_demo_cfg.h"
++#include "board_ac632n_macropad_cfg.h"
+ #include "board_ac6321a_demo_cfg.h"
+ #include "board_ac6321a_stand_keyboard_cfg.h"
+ #include "board_ac6321a_mouse_cfg.h"
+diff --git a/apps/hid/include/app_action.h b/apps/hid/include/app_action.h
+index 359943e..6eaebf3 100644
+--- a/apps/hid/include/app_action.h
++++ b/apps/hid/include/app_action.h
+@@ -13,6 +13,7 @@
+ #define ACTION_GAMEBOX    	        0x0006
+ #define ACTION_STANDARD_KEYBOARD    0x0007
+ #define ACTION_MOUSE_DUAL_MAIN      0x0008
++#define ACTION_MACROPAD_MAIN        0x0100
+ #define ACTION_REMOTE_CONTROL       0x0009
+ #define ACTION_ELECTROCAR           0x000a
+ 
+diff --git a/apps/hid/include/app_config.h b/apps/hid/include/app_config.h
+index dfb1e8d..c0c0c1e 100644
+--- a/apps/hid/include/app_config.h
++++ b/apps/hid/include/app_config.h
+@@ -16,7 +16,8 @@
+ #define CONFIG_DEBUG_ENABLE
+ 
+ //app case 选择,只选1,要配置对应的board_config.h
+-#define CONFIG_APP_KEYBOARD                 1//hid按键 ,default case
++#define CONFIG_APP_MACROPAD                 1//VBESTLIFE-Makropad (eigene Firmware)
++#define CONFIG_APP_KEYBOARD                 0//hid按键 ,default case
+ #define CONFIG_APP_KEYFOB                   0//自拍器,  board_ac6368a,board_6318,board_6379b
+ #define CONFIG_APP_MOUSE_SINGLE             0//单模切换
+ #define CONFIG_APP_MOUSE_DUAL               0//同时开双模
+diff --git a/cpu/bd19/setup.c b/cpu/bd19/setup.c
+index 747b5e3..2bcd3b4 100644
+--- a/cpu/bd19/setup.c
++++ b/cpu/bd19/setup.c
+@@ -152,6 +152,10 @@ void setup_arch()
+     JL_UART0->CON0 |= BIT(2); //use lp waiting, must set Tx pending Enable
+ 
+     memory_init();
++#ifdef CONFIG_BOARD_AC632N_MACROPAD
++    extern void macropad_boot_escape(void);
++    macropad_boot_escape();             // Notausgang: Taste 1 beim Einstecken -> Bootloader
++#endif
+     memset(stack_magic, 0x5a, sizeof(stack_magic));
+     memset(stack_magic0, 0x5a, sizeof(stack_magic0));
+ 
