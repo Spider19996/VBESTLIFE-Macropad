@@ -845,8 +845,5 @@ EN = {
     "Ebenen-LEDs:": "Layer LEDs:",
     "Der Speicher des Makropads ist voll: die Änderungen gelten nur bis zum Ausstecken. Lange Tastenfolgen oder Belegungen auf nicht genutzten Ebenen entfernen und erneut anwenden.": "The macropad's memory is full: the changes only last until it is unplugged. Remove long key sequences or assignments on layers you do not use and apply again.",
     "Das Makropad konnte nicht alles dauerhaft speichern (Eintrag {entry}, Fehler {code}); die Änderungen gelten nur bis zum Ausstecken.": "The macropad could not store everything permanently (entry {entry}, error {code}); the changes only last until it is unplugged.",
-    "nur die Ebene": "layer only",
-    "Ton stumm": "Sound muted",
-    "Ebenen-LED {n}:": "Layer LED {n}:",
-    "Zusätzlich zur Ebene: solange der Zustand gilt, zeigt diese Ebenen-LED die gewählte Farbe. Ohne gedrückte Ebenentaste sichtbar nur mit „Ebenen-LEDs: dauerhaft“. Braucht Firmware v28.": "In addition to the layer: while the state applies, this layer LED shows the chosen colour. Visible without holding the layer key only with \"Layer LEDs: always\". Needs firmware v28.",
+    "Ohne gedrückte Ebenentaste leuchten die LEDs dunkler. Blau und Mischfarben mit Blau gehen dann nicht richtig (rotes Flackern).": "Without the layer key held the LEDs are dimmer. Blue and colours mixed with blue do not work properly then (red flickering).",
 }

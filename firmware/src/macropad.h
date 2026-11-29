@@ -121,7 +121,7 @@ enum {
     MP_SET_ANIM_BRIGHT,             /* Helligkeit in Prozent: 5..100 */
     MP_SET_IDLE_SEC,                /* Sekunden zur Ruhezeit, gespeichert als 100 + s; anderes = 0
                                      * (der Platz enthaelt noch kleine Werte aus Versionen bis v27) */
-    MP_SET_KNOBS,                   /* 100 + Richtung umkehren (Bit je Knopf) + 8 * Beschleunigung 0..3 */
+    MP_SET_KNOBS,                   /* 100 + 8 * Beschleunigung 0..3 */
     MP_SET_ANIM_R, MP_SET_ANIM_G, MP_SET_ANIM_B,    /* Farbe fuer "eine Farbe" */
     MP_SET_ANIM_RUNS,               /* Laeufe ueber die Tasten, abwechselnd hin und her: 1..10 (0 = 2) */
     MP_SET_BRIGHT = 12,             /* Gesamthelligkeit in Prozent: 5..100 (0 = 100) */

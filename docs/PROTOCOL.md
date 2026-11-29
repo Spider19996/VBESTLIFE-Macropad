@@ -126,7 +126,7 @@ entry 0); lighting modes 6..13 (breathing, ripple, highlight, twinkle, comet, ra
 | `03 F8 02` | play the start animation |
 | `03 F8 03 nr value` | try a value without storing it; it ends after 30 s or with `04` |
 | `03 F8 04` | back to the stored values |
-| `03 F9 op key r g b ttl` | live colours (RAM only): op 0 clear all, 1 set key 1..16 (17..19 = layer LEDs 1..3, from v28) for `ttl` s (0 = stays), 2 clear key; no answer |
+| `03 F9 op key r g b ttl` | live colours (RAM only): op 0 clear all, 1 set key 1..16 for `ttl` s (0 = stays), 2 clear key; no answer |
 | `03 FE B1 seconds mode` + 16 x `R G B` | preview a lighting effect without storing it |
 | `03 F5` | system information, see below |
 | `03 F4 …` | extra memory, see below |
@@ -137,7 +137,7 @@ entry 0); lighting modes 6..13 (breathing, ripple, highlight, twinkle, comet, ra
 |---|---|
 | 0..5, 8..11 | start animation: on, time per step (10 ms), trail, pattern, colour mode, brightness; 8..10 colour; 11 runs |
 | 6 | seconds of the pause time, stored as 100 + s (other values count as 0) |
-| 7 | knobs, stored as 100 + reversed (bit per knob) + 8 x acceleration 0..3 |
+| 7 | knobs, stored as 100 + 8 x acceleration 0..3 (the low 3 bits are unused; up to v27 they reversed a knob) |
 | 12..15 | brightness (%), layer colour on switching (0.1 s), effect speed 1..10, LEDs off after minutes (0 = never) |
 | 16..42 | colour of each of the 9 layers, `R G B` (firmware before v24: 16..39, 8 layers) |
 | 43 | layer LEDs: 0 shown while the layer key is held, 1 off, 2 always (experimental: PB4 is driven high) |

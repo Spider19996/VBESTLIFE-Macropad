@@ -5,7 +5,7 @@ from vbmacropad.core.setup import DEVICE_SETTINGS, EFFECT_SETTINGS, Setup
 from vbmacropad.i18n import T
 from vbmacropad.log import log
 from vbmacropad.core import config, extras
-from vbmacropad.core.constants import CMD_EXTRA, POOL_SIZE, MAX_ENTRIES, CMD_SYSTEM, SYSTEM_FIELDS, SYSTEM_PROBE, IDLE_MARK, MAX_IDLE, SETTING_IDLE_SECONDS, ANIM_NUMBERS, BASE_LAYERS, BUTTON_KEY, CMD_LAYER, CMD_LIGHT_WRITE, CMD_LIVE, CMD_QUERY, CMD_READ, CMD_SETTING, COMMIT, CONFIG_DESC_START, FX_BASE, FX_FIELDS, LIGHT, LIGHT_MODES, LIGHT_NUMBERS, MAX_LAYERS, MIN_FIRMWARE, MSG_LEN, N_KEYS, N_LAYER_LEDS, N_LEDS, OFF_KEY, OFF_LAYER, REPORT_ID, SETTING_LAYER_RGB, USB_PID, USB_VID
+from vbmacropad.core.constants import CMD_EXTRA, POOL_SIZE, MAX_ENTRIES, CMD_SYSTEM, SYSTEM_FIELDS, SYSTEM_PROBE, IDLE_MARK, MAX_IDLE, SETTING_IDLE_SECONDS, ANIM_NUMBERS, BASE_LAYERS, BUTTON_KEY, CMD_LAYER, CMD_LIGHT_WRITE, CMD_LIVE, CMD_QUERY, CMD_READ, CMD_SETTING, COMMIT, CONFIG_DESC_START, FX_BASE, FX_FIELDS, LIGHT, LIGHT_MODES, LIGHT_NUMBERS, MAX_LAYERS, MIN_FIRMWARE, MSG_LEN, N_KEYS, N_LEDS, OFF_KEY, OFF_LAYER, REPORT_ID, SETTING_LAYER_RGB, USB_PID, USB_VID
 from vbmacropad.core.keys import KEY_NAME, MEDIA_LABEL, display_key, key_label, key_short
 from vbmacropad.core.actions import _signed
 from vbmacropad.core.protocol import decode, decode_light, encode, encode_light, message, same_binding, send_order
@@ -324,8 +324,8 @@ class Macropad:
         self.send([CMD_LIGHT_WRITE, 0xB1, seconds, mode] + [v for rgb in colors for v in rgb])
 
     def live_led(self, key, rgb, seconds=0):
-        """Show a colour on one key (1..16) or layer LED (17..19) without storing it; it disappears after `seconds` (0 = stays)."""
-        if not 1 <= key <= N_LEDS + N_LAYER_LEDS or not 0 <= seconds <= 255:
+        """Show a colour on one key (1..16) without storing it; it disappears after `seconds` (0 = stays)."""
+        if not 1 <= key <= N_LEDS or not 0 <= seconds <= 255:
             raise ValueError(key)
         self.send([CMD_LIVE, 1, key, rgb[0], rgb[1], rgb[2], seconds])
 

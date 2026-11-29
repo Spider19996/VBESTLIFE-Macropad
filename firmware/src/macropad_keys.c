@@ -781,9 +781,8 @@ static void knobs_tick(void)
             knob_steps[k][dir] -= n;
             /* schnell gedreht (Schritte kuerzer als 80 ms nacheinander): vervielfachen */
             unsigned add = n * (knob_quiet[k] < 8 ? factor[opt >> 3] : 1);
-            int out = (opt >> k) & 1 ? !dir : dir;
-            knob_queue[k][out] = knob_queue[k][out] + add > 60 ? 60 : knob_queue[k][out] + add;
-            knob_queue[k][!out] = 0;    /* Richtungswechsel: alten Rest verwerfen */
+            knob_queue[k][dir] = knob_queue[k][dir] + add > 60 ? 60 : knob_queue[k][dir] + add;
+            knob_queue[k][!dir] = 0;    /* Richtungswechsel: alten Rest verwerfen */
             knob_quiet[k] = 0;
         }
         if (knob_release[k]) {          /* voriger Schritt: "losgelassen" senden */

@@ -90,7 +90,7 @@
 //#define CONFIG_VDDIO_LVD_LEVEL                  4 ////VDDIO_LVD挡位，0: 1.55V   1: 1.70V   2: 1.85V   3: 2.00V   4: 2.15V   5: 2.30V   6: 2.45V   7: 2.60V
 
 //with single-bank mode,actual vm size should larger this VM_LEAST_SIZE,and dual bank mode,actual vm size equals this;
-#define CONFIG_VM_LEAST_SIZE                    128K // macropad: Platz fuer 8 Ebenen, Licht und Zusatzspeicher (64K reichte nur fuer 5 Ebenen)
+#define CONFIG_VM_LEAST_SIZE                    64K // macropad: nutzbar sind davon nur etwa 11 KiB
 //config whether erased this area when do a update,1-No Operation,0-Erase
 #define CONFIG_VM_OPT							1
 

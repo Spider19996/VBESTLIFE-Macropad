@@ -232,12 +232,14 @@ static int layer_save(int layer)
         int at = LAYER_PART * i, plen = len - at;
         plen = plen <= 0 ? 0 : plen > LAYER_PART ? LAYER_PART : plen;
         if (plen) {
-            ret |= mp_cfg_write(layer_id(layer, i), layer_blob + at, plen) != plen;
-            part_len[layer][i] = plen;
+            int ok = mp_cfg_write(layer_id(layer, i), layer_blob + at, plen) == plen;
+            ret |= !ok;
+            part_len[layer][i] = ok ? plen : 0;
         } else if (part_len[layer][i] != 1) {
             u8 zero = 0;
-            ret |= mp_cfg_write(layer_id(layer, i), &zero, 1) != 1;
-            part_len[layer][i] = 1;
+            int ok = mp_cfg_write(layer_id(layer, i), &zero, 1) == 1;
+            ret |= !ok;
+            part_len[layer][i] = ok;
         }
     }
     return ret ? -1 : 0;
@@ -248,6 +250,9 @@ static int layer_load(int layer)
 {
     if (layer > GROUP_FIRST) {
         return group_second;            /* schon mit Ebene 8 gelesen */
+    }
+    if (layer == GROUP_FIRST) {
+        group_second = -1;
     }
     int r = syscfg_read(layer_id(layer, 0), layer_blob, LAYER_PART);
     if (r == LAYER_PART && layer_blob[0] != LAYER_MAGIC && layer_blob[0] != GROUP_MAGIC) {     /* alte Fassung */

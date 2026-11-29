@@ -36,7 +36,7 @@ kde.outputs = lambda: [("speakers", "Speakers"), ("headset", "Headset")]
 kde.key_owner = lambda letter: ""
 from vbmacropad.gui.window import Window  # noqa: E402
 
-c.config.set_layer_count(8)
+c.config.set_layer_count(9)
 keys = {n: [c.Action() for _ in range(c.N_KEYS)] for n in c.LAYERS}
 sample = ["keys:ctrl+c", "keys:ctrl+v", "keys:ctrl+z", "keys:ctrl+s", "media:play", "media:next",
           "keys:ctrl+shift+t", "keys:gui+d", "keys:gui+w", "keys:up", "keys:ctrl+f", "keys:gui+l",
@@ -47,7 +47,7 @@ for i, text in enumerate(sample):
     keys[1][i] = c.parse_action(text)
 settings = {n: 0 for n in DEVICE_SETTINGS + EFFECT_SETTINGS}
 colours = [(255, 60, 60), (60, 220, 90), (60, 130, 255), (255, 200, 0),
-           (200, 80, 255), (0, 220, 220), (240, 240, 240), (255, 120, 0)]
+           (200, 80, 255), (0, 220, 220), (240, 240, 240), (255, 120, 0), (160, 0, 255)]
 for layer, rgb in enumerate(colours):
     for i in range(3):
         settings[c.SETTING_LAYER_RGB + 3 * layer + i] = rgb[i]

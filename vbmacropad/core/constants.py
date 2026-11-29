@@ -36,7 +36,6 @@ MAX_IDLE = 255 * 60 + 59
 SETTING_LAYER_RGB = 16                           # MAX_LAYERS x r, g, b (16..42)
 
 CMD_LIVE = 0xF9                                  # extension: 03 F9 <0 clear all, 1 set, 2 clear> key r g b ttl
-N_LAYER_LEDS = 3                                 # live colours: "keys" 17..19 (firmware v28)
 
 ANIM_DEFAULTS = {"enabled": 1, "speed": 10, "tail": 3, "pattern": 0, "color": 2, "bright": 100, "runs": 2,
                  "red": 255, "green": 255, "blue": 255}
@@ -110,7 +109,7 @@ MAX_ENTRIES = 18                               # entries per bind message
 MAX_LONG = MAX_ENTRIES + 54                    # longest key sequence: the rest goes into the extra memory
 POOL_SIZE = 4 * 464                            # bytes of the extra memory (custom firmware)
 CMD_EXTRA = 0xF4                               # read / write the extra memory
-SETTING_KNOBS = 7                              # 100 + reversed knobs (bit per knob) + 8 * acceleration 0..3
+SETTING_KNOBS = 7                              # 100 + 8 * acceleration 0..3
 
 KIND_NONE, KIND_KEYS, KIND_MEDIA, KIND_MOUSE = 0, 1, 2, 3
 
