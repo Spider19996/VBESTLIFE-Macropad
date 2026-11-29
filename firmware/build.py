@@ -79,9 +79,11 @@ def main():
     compiler = os.path.join(chain, "jieli", "q32s", "bin")
     prepare(sdk)
     with open(os.path.join(HERE, "VERSION"), encoding="utf-8") as f:
-        version = int(f.read())
+        numbers = dict(line.split() for line in f if line.strip())
+    release, build = int(numbers["release"]), int(numbers["build"])   # shown to people / internal counter
     with open(os.path.join(HERE, "src", "macropad_version.h"), "w", encoding="utf-8") as f:
-        f.write(f"/* written by build.py from the file VERSION */\n#define MP_BUILD {version}\n")
+        f.write("/* written by build.py from the file VERSION */\n"
+                f"#define MP_RELEASE {release}\n#define MP_BUILD {build}\n")
 
     out = os.path.abspath(args.out)
     work = os.path.splitext(out)[0] + ".work"
@@ -142,7 +144,7 @@ def main():
             sys.exit("The program inside the image differs from the build.")
     with open(out, "wb") as f:
         f.write(image)
-    print(f"Version {version}: {out}")
+    print(f"Firmware {release} (build {build}): {out}")
     print("sha256", hashlib.sha256(image).hexdigest())
 
 

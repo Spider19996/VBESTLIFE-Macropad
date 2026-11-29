@@ -117,7 +117,7 @@ entry 0); lighting modes 6..13 (breathing, ripple, highlight, twinkle, comet, ra
 
 | Bytes | Meaning |
 |---|---|
-| `03 F6 00` | ask; answer `03 F6 active count mask version mask_high` (mask: bit n = layer n+1 enabled; `mask_high` = layer 9, from v24 on) |
+| `03 F6 00` | ask; answer `03 F6 active count mask build mask_high release` (mask: bit n = layer n+1 enabled; `mask_high` = layer 9, from build 24 on; `release` = the firmware version shown to people, from firmware 2 (build 30) on, 0 before) |
 | `03 F6 n` | switch to layer `n` (1..9), same answer; also sent by the macropad when the layer changes |
 | `03 F6 FE mask mask_high` | enable and disable layers, at least one |
 | `03 F7 01 seconds` | report key presses for this long (0 = stop): `03 F7 key pressed layer` |
@@ -137,9 +137,9 @@ entry 0); lighting modes 6..13 (breathing, ripple, highlight, twinkle, comet, ra
 |---|---|
 | 0..5, 8..11 | start animation: on, time per step (10 ms), trail, pattern, colour mode, brightness; 8..10 colour; 11 runs |
 | 6 | seconds of the pause time, stored as 100 + s (other values count as 0) |
-| 7 | knobs, stored as 100 + 8 x acceleration 0..3 (the low 3 bits are unused; up to v27 they reversed a knob) |
+| 7 | knobs, stored as 100 + 8 x acceleration 0..3 (the low 3 bits are unused; up to build 27 they reversed a knob) |
 | 12..15 | brightness (%), layer colour on switching (0.1 s), effect speed 1..10, LEDs off after minutes (0 = never) |
-| 16..42 | colour of each of the 9 layers, `R G B` (firmware before v24: 16..39, 8 layers) |
+| 16..42 | colour of each of the 9 layers, `R G B` (firmware before build 24: 16..39, 8 layers) |
 | 43 | layer LEDs: 0 shown while the layer key is held, 1 off, 2 always (experimental: PB4 is driven high) |
 | 64..175 | per effect: 64 + mode x 8 + field (speed, size, brightness, colour mode, R, G, B, reverse); 0 = default |
 
@@ -149,7 +149,7 @@ Answer `03 F5 02` followed by nine 32 bit numbers, low byte first: total RAM, si
 pages, program size, system clock in Hz, uptime in seconds, free pages while 1 KiB is occupied, failed writes to
 the settings flash since the start, and the last of them (low 16 bits: storage entry, high 16 bits: error code,
 for example `-251` = storage full). The page size (a power of two) follows from the two page counts. Firmware
-before v17 sends only the first seven numbers.
+before build 17 sends only the first seven numbers.
 
 The settings flash holds only about 11 KiB. Layers are therefore stored compactly: only assigned keys, each with
 just its own entries.

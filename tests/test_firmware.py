@@ -36,5 +36,29 @@ class Firmware(unittest.TestCase):
         self.assertEqual(number("MP_LAYERS"), c.MAX_LAYERS)
 
 
+
+class TestVersion(unittest.TestCase):
+    """The firmware reports an internal build counter and, from firmware 2 on, the version shown to people."""
+
+    def test_reply_carries_release_after_build(self):
+        self.assertRegex(source("macropad_config.c"),
+                         r"\{0xF6, mp_layer \+ 1, MP_LAYERS, mp_layer_mask & 0xFF, MP_BUILD, "
+                         r"mp_layer_mask >> 8, MP_RELEASE\}")
+
+    def test_version_file(self):
+        with open(os.path.join(FIRMWARE, "VERSION"), encoding="utf-8") as f:
+            numbers = dict(line.split() for line in f if line.strip())
+        self.assertEqual(set(numbers), {"release", "build"})
+        self.assertLessEqual(int(numbers["release"]), 255)
+        self.assertLessEqual(int(numbers["build"]), 255)
+
+    def test_name(self):
+        from vbmacropad.device.macropad import firmware_name
+        self.assertIn("2", firmware_name((30, 2), 11))
+        self.assertIn("30", firmware_name((30, 2), 11))
+        self.assertIn("29", firmware_name((29, None), 11))
+        self.assertIn("11", firmware_name(None, 11))
+
+
 if __name__ == "__main__":
     unittest.main()

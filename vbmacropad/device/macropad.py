@@ -226,15 +226,22 @@ class Macropad:
             return self.setting(number)
         return r[3] if r[2] == number and r[4] else None
 
-    def build_number(self):
-        """Version number the custom firmware reports about itself; None with the manufacturer's firmware."""
+    def custom_version(self):
+        """(build, release) the custom firmware reports about itself; None with the manufacturer's firmware.
+        The build is an internal counter the program uses to know what the firmware can do; the release is
+        the version shown to people (firmware 2 and newer, older builds report 0 = None)."""
         self._drain()
         self.send([CMD_LAYER, 0])
         try:
             r = self.receive(CMD_LAYER, timeout=0.3)
         except DeviceError:
             return None
-        return r[5] or None
+        return (r[5], r[7] or None) if r[5] else None
+
+    def build_number(self):
+        """Internal build number of the custom firmware; None with the manufacturer's firmware."""
+        version = self.custom_version()
+        return version and version[0]
 
     def idle_time(self):
         """Seconds without input after which the LEDs go off (0 = never), or None without firmware support."""
@@ -595,3 +602,13 @@ def describe_event(report):
             return None
         return f"{T('Maus')} b={b} dx={_signed(data[1])} dy={_signed(data[2])} w={w}"
     return report.hex(" ")
+
+
+def firmware_name(custom, maker_number):
+    """Text for the firmware: `custom` as from Macropad.custom_version(), `maker_number` from query()."""
+    if custom is None:
+        return T("Hersteller-Firmware (Version {n})").format(n=maker_number)
+    build, release = custom
+    if release is None:                             # builds before firmware 2 know only the counter
+        return T("Custom-Firmware (Build {build})").format(build=build)
+    return T("Custom-Firmware {release} (Build {build})").format(release=release, build=build)

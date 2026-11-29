@@ -471,7 +471,7 @@ void mp_report_key(u8 key, u8 pressed)
 
 void mp_report_layer(void)
 {
-    u8 d[6] = {0xF6, mp_layer + 1, MP_LAYERS, mp_layer_mask & 0xFF, MP_BUILD, mp_layer_mask >> 8};
+    u8 d[7] = {0xF6, mp_layer + 1, MP_LAYERS, mp_layer_mask & 0xFF, MP_BUILD, mp_layer_mask >> 8, MP_RELEASE};
     reply(d, sizeof(d));
 }
 

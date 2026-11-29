@@ -206,14 +206,13 @@ class SettingsInfo:
             return values
 
         def read(pad):
-            build = pad.build_number()
-            return build, pad.layer_info(), pad.system_info() if build is not None else None
+            custom = pad.custom_version()
+            return custom, pad.layer_info(), pad.system_info() if custom is not None else None
         found = self.with_macropad(read)
         if found is None:
             return values
-        build, layers, system = found
-        values["firmware"] = (T("Custom-Firmware (v{build})").format(build=build) if build is not None else
-                              T("Hersteller-Firmware (Version {n})").format(n=self.info[1]))
+        custom, layers, system = found
+        values["firmware"] = hw.firmware_name(custom, self.info[1])
         values["layers"] = str(layers[1] if layers else c.BASE_LAYERS)
         if system:
             values["program"] = f"{system['program'] / 1024:.1f} KiB"

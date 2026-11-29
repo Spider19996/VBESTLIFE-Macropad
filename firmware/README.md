@@ -30,6 +30,10 @@ sudo bash firmware/tools/flash.sh install firmware/build/macropad.bin           
 2. The build takes the chip key from your backup and writes `firmware/build/macropad.bin`.
 3. Writes, reads back, restarts. Settings are kept on updates; after the factory firmware all keys start unassigned.
 
+**Version numbers:** [`VERSION`](VERSION) holds two numbers. `release` is the firmware version shown in the
+program (firmware 2, 3, …); raise it for a published update. `build` is an internal counter that goes up with
+every change of the firmware; the program uses it to know what the firmware can do, so it never goes back.
+
 Back to the factory firmware: `sudo bash firmware/tools/flash.sh restore firmware/backups/manufacturer-DATE.bin`
 
 **If the macropad does not start:** hold key 1 (top left) while plugging in, then run `install` or `restore` again.

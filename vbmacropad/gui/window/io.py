@@ -58,12 +58,12 @@ class DeviceIO:
                 pad.check_supported()
                 pad.detect_layers()
                 setup, raw = pad.read_setup(names)
-                return dev, info, setup, raw, pad.build_number()
+                return dev, info, setup, raw, pad.custom_version()
 
         self.run(work, self._read_done, T("Lese …"))
 
     def _read_done(self, res):
-        self.device, self.info, setup, self.raw, build = res
+        self.device, self.info, setup, self.raw, custom = res
         self.doc.load(setup)
         layer_names.shown = self.doc.edit.names
         self.rebuild_layer_box()
@@ -74,8 +74,7 @@ class DeviceIO:
         self._service_checked = True
         (l1, l2), fw = self.info
         # the custom firmware keeps reporting the manufacturer's number (11) for compatibility: show its own
-        firmware = (T("Custom-Firmware (v{build})").format(build=build) if build is not None else
-                    T("Hersteller-Firmware (Version {n})").format(n=fw))
+        firmware = hw.firmware_name(custom, fw)
         self._set_status(T("Verbunden: {firmware}, Layout {layout}").format(firmware=firmware, layout=f"{l1}+{l2}"))
         self.start_key_test()
         QTimer.singleShot(0, self.query_active)
