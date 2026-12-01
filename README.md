@@ -15,6 +15,9 @@ The device: [VBESTLIFE macropad on Amazon](https://www.amazon.de/dp/B0GLGPLB7F)
   <img src="docs/screenshots/layers.png" width="59%" alt="Layers with names, colours and automatic switching">
   <img src="docs/screenshots/gestures.png" width="39%" alt="Gestures, knobs and the extra memory">
 </p>
+<p align="center">
+  <img src="docs/screenshots/firmware.png" width="59%" alt="Firmware tab: back up, get the toolchain, build, flash">
+</p>
 
 ## Install
 
@@ -27,6 +30,7 @@ Keep the folder where it is. Remove everything with `./install.sh --uninstall`.
 
 ## Two firmwares
 
+It can be installed in the program's *Firmware* tab (see the notes there first).
 The program works with the manufacturer's firmware, but **most features need the custom firmware** in
 [`firmware/`](firmware/README.md) (source code; back up the factory firmware first). The program shows
 which one is on the macropad and greys out what is not possible.
@@ -70,6 +74,11 @@ python3 bin/macropad.py --help
 USB protocol: [docs/PROTOCOL.md](docs/PROTOCOL.md). Code: `bin/` start scripts, `vbmacropad/` the program
 (core, device, storage, homeassistant, desktop, services, gui), `firmware/` the custom firmware, `tests/`.
 Tests: `python3 -m unittest discover tests` and `python3 scripts/check_i18n.py`.
+
+## Third-party code
+
+Parts of the firmware tooling and of the chip maker's SDK are included with their own licences, see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License
 

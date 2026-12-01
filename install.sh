@@ -17,17 +17,18 @@ if [ "$1" = "--uninstall" ]; then
     command -v kbuildsycoca6 >/dev/null 2>&1 && python3 -B bin/macropad_kde.py remove || true
     rm -f "$ICON" "$DESKTOP" "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/vbestlife-macropad.desktop"
     [ -f "$RULE" ] && as_root rm -f "$RULE" && as_root udevadm control --reload-rules
+    as_root python3 -B firmware/tools/privileged.py remove || true
     echo "Done. You can delete this folder now."
     exit 0
 fi
 
-say "1/4  Checking Python"
+say "1/5  Checking Python"
 if ! command -v python3 >/dev/null 2>&1; then
     echo "Python 3 is missing. Please install it with your package manager and run this again."
     exit 1
 fi
 
-say "2/4  Checking PyQt6 (the window toolkit)"
+say "2/5  Checking PyQt6 (the window toolkit)"
 if ! python3 -c "import PyQt6.QtWidgets" >/dev/null 2>&1; then
     echo "PyQt6 is missing, installing it (your password may be asked)."
     if command -v apt >/dev/null 2>&1; then as_root apt install -y python3-pyqt6
@@ -40,16 +41,19 @@ if ! python3 -c "import PyQt6.QtWidgets" >/dev/null 2>&1; then
     fi
 fi
 
-say "3/4  Allowing your user to talk to the macropad (your password is asked once)"
+say "3/5  Allowing your user to talk to the macropad (your password is asked once)"
 as_root cp packaging/70-vbestlife-macropad.rules "$RULE"
 as_root udevadm control --reload-rules
 as_root udevadm trigger --action=add --subsystem-match=hidraw
 
-say "4/4  Adding the macropad tool to your application menu"
+say "4/5  Adding the macropad tool to your application menu"
 mkdir -p "$(dirname "$ICON")" "$(dirname "$DESKTOP")"
 cp packaging/vbestlife-macropad.svg "$ICON"
 sed "s|@APPDIR@|$APPDIR|" packaging/vbestlife-macropad.desktop > "$DESKTOP"
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+
+say "5/5  Copying the flash scripts to a place only root can change (used by the Firmware tab)"
+as_root python3 -B firmware/tools/privileged.py install
 
 say "Done!"
 echo "Start 'Macropad' from your application menu (or run: python3 bin/macropad_gui.py)."

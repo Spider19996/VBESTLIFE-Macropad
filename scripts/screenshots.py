@@ -104,6 +104,22 @@ for name, tab in (("lighting", window.light_tab), ("profiles", window.profile_li
                   ("layers", window.layer_hint.parentWidget())):
     window.tabs.setCurrentWidget(tab)
     shot(window, name)
+# the Firmware tab: everything done up to "flash", with what a flash prints
+from vbmacropad.services import firmware as firmware_service  # noqa: E402
+firmware_service.tools_ready = lambda: True
+firmware_service.pending = lambda folder=None: []
+firmware_service.backup = lambda folder=None, usable=None: os.path.join(ROOT, "firmware", "backups", "sample.bin")
+firmware_service.built_image = lambda image=None: (2, 32)
+_mtime = os.path.getmtime
+os.path.getmtime = lambda path: 1796000000 if path.endswith("sample.bin") else _mtime(path)
+window.firmware_tab.output_view.setPlainText(
+    "Boot loader: /dev/sg0\nWaiting for [/dev/sg0] try! ok (BD19 UBOOT1.00 1.00)\n"
+    "Chip key (burnt into the chip): 9B72\nChip key 9B72: the image fits this chip.\n"
+    "Your settings are kept (nothing is written from 90112 on).\nErasing: 100%\nWriting: 100%\nReading: 100%\n"
+    "INSTALLED and verified.\nSettings written back (0 values).")
+window.tabs.setCurrentWidget(window.firmware_tab)
+window.firmware_tab.refresh_state()
+shot(window, "firmware")
 window.open_gesture_dialog()
 window.gesture_dialog.show()
 shot(window.gesture_dialog, "gestures")

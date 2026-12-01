@@ -79,8 +79,17 @@ def main():
     app.setQuitOnLastWindowClosed(False)                   # the tray icon keeps the program running
     # SIGTERM / Ctrl+C end the program cleanly (no false crash report at the next start).
     # Python only runs signal handlers between bytecodes, so a timer wakes the interpreter.
-    signal.signal(signal.SIGTERM, lambda *a: app.quit())
-    signal.signal(signal.SIGINT, lambda *a: app.quit())
+    def quit_on_signal(*_args):
+        """Not while firmware is being written: ending the program would kill the flash half-way. The window
+        then quits as soon as the script is done."""
+        window = getattr(app, "main_window", None)
+        if window is not None and window.firmware_busy:
+            macropad_log.log.warning("Signal während des Firmwareschreibens: Beenden wird nachgeholt.")
+            window.quit_when_done = True
+        else:
+            app.quit()
+    signal.signal(signal.SIGTERM, quit_on_signal)
+    signal.signal(signal.SIGINT, quit_on_signal)
     wake = QTimer()
     wake.start(500)
     wake.timeout.connect(lambda: None)
@@ -91,6 +100,7 @@ def main():
     if not demo:
         migrate.run()
     w = Window(demo=demo)
+    app.main_window = w                                    # the signal handler asks it before quitting
     if not demo:
         w.instance_server = listen_for_instances(w)
     if demo and len(sys.argv) > 2 and sys.argv[-1].endswith(".json"):

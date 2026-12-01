@@ -16,6 +16,7 @@ from vbmacropad.i18n import T
 from vbmacropad.log import log
 from vbmacropad.gui.common import ICON_FILE, icon, load_settings, save_setting
 from vbmacropad.gui.tabs.light import LightTab
+from vbmacropad.gui.tabs.firmware import FirmwareTab
 from vbmacropad.gui.dialogs.basic import LogDialog, PageDialog, tool_button
 from vbmacropad.gui.window.keys_tab import KeysTab
 from vbmacropad.gui.window.backup_tab import BackupTab
@@ -70,6 +71,8 @@ class Window(KeysTab, BackupTab, SettingsInfo, ProfileTab, KdeMqtt, History, Pro
         self.key = 1
         self.seen_windows = []
         self.worker = None
+        self.firmware_busy = False              # the firmware tab is running a script
+        self.quit_when_done = False             # a signal came while it ran: quit afterwards
         self.events = None
         self.clip = None                         # copied action
         self.log_dialog = None
@@ -121,6 +124,8 @@ class Window(KeysTab, BackupTab, SettingsInfo, ProfileTab, KdeMqtt, History, Pro
         self.tabs.addTab(self._profile_tab(), icon("document-multiple"), T("Profile"))
         self.tabs.addTab(self._backup_tab(), icon("document-save"), T("Sicherung"))
         self.tabs.addTab(self._layers_tab(), icon("view-list-details"), T("Ebenen"))
+        self.firmware_tab = FirmwareTab(self)
+        self.tabs.addTab(self.firmware_tab, icon("cpu"), "Firmware")
         load_extensions(self)
         root.addWidget(self.tabs, 1)
         root.addLayout(self._action_bar())              # layer and actions at the bottom
@@ -180,6 +185,11 @@ class Window(KeysTab, BackupTab, SettingsInfo, ProfileTab, KdeMqtt, History, Pro
         self.log_dialog.activateWindow()
 
     def closeEvent(self, ev):
+        if self.firmware_busy and not (self.tray and self.tray_close_box.isChecked() and not self.quitting):
+            self.quitting = False                       # ending now could interrupt flashing
+            self.show_window()
+            ev.ignore()
+            return
         if self.tray and self.tray_close_box.isChecked() and not self.quitting:   # only hide the window
             self.hide()
             ev.ignore()
