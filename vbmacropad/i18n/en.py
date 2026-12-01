@@ -910,4 +910,12 @@ EN = {
     "Die Einstellungen waren erhalten geblieben.": "The settings had been kept.",
     "Das Flashen läuft als Root. Aus Sicherheitsgründen startet das Programm dafür nur eine Kopie der Skripte, die nur Root ändern kann. Sie muss einmal installiert werden, und erneut, wenn sich Dateien in firmware/tools oder firmware/vendor ändern. In einem Terminal im Projektordner:": "Flashing runs as root. For safety the program only starts a copy of the scripts that only root can change. It has to be installed once, and again when files in firmware/tools or firmware/vendor change. In a terminal in the project folder:",
     "Prüfe die vorhandenen Dateien …": "Checking the existing files …",
+    "Belegung löschen": "Delete assignment",
+    "{what} löschen": "Delete {what}",
+    "Doppelbelegung mit {key}": "combination with {key}",
+    "Doppelbelegung": "combination",
+    "Halten": "holding",
+    "Gerade angezeigt: {what}": "Shown now: {what}",
+    "{what} gelöscht (noch nicht geschrieben).": "{what} deleted (not written yet).",
+    "Löscht die Funktion, die gerade angezeigt wird. Auf das Makropad kommt es mit „Anwenden“.": "Deletes the function that is shown right now. It reaches the macropad with “Apply”.",
 }

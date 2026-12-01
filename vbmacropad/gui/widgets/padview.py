@@ -255,6 +255,14 @@ class PadView(QWidget):
         if getattr(self, "_shown", None):
             self.show_actions(*self._shown)
 
+    def _right_click(self, kid, button, pos):
+        """Right click: the menu is about the key under the mouse. Selecting it first would also reset "applies
+        to" (holding, two keys, ...) to the normal function, so a key that is already selected stays as it is:
+        then the menu works on the function that is shown (for instance a combination)."""
+        if not button.isChecked():
+            self.selected.emit(kid)
+        self.context.emit(kid, button.mapToGlobal(pos))
+
     def _button(self, kid, title):
         b = KeyButton(kid)
         b.dropped.connect(self.moved.emit)
@@ -266,8 +274,7 @@ class PadView(QWidget):
         self.group.addButton(b, kid)
         b.clicked.connect(lambda _, k=kid: self.selected.emit(k))
         b.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        b.customContextMenuRequested.connect(
-            lambda pos, k=kid, w=b: (self.selected.emit(k), self.context.emit(k, w.mapToGlobal(pos))))
+        b.customContextMenuRequested.connect(lambda pos, k=kid, w=b: self._right_click(k, w, pos))
         self.buttons[kid] = b
         return b
 

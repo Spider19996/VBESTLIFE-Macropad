@@ -1,6 +1,9 @@
 """Above the function list: for which kind of press the function is chosen, and how it behaves."""
 from PyQt6.QtCore import (pyqtSignal)
-from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox, QCheckBox, QSpinBox)
+from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox, QCheckBox, QSpinBox,
+                             QPushButton)
+
+from vbmacropad.gui.common import icon
 
 from vbmacropad import core as c
 from vbmacropad.core import extras
@@ -13,6 +16,7 @@ LABELS = {"press": "Drücken", "hold": "Gedrückt halten", "double": "Doppelklic
 class TriggerBar(QWidget):
     chosen = pyqtSignal(str, int)                   # trigger, second key (combo only, else 0)
     options_changed = pyqtSignal(int, int)          # option flags, repeat pause in 10 ms
+    delete_requested = pyqtSignal()                 # remove the function that is shown
 
     def __init__(self):
         super().__init__()
@@ -27,6 +31,14 @@ class TriggerBar(QWidget):
         self.partner = QComboBox()
         self.partner.activated.connect(lambda _i: self._picked("combo", self.partner.currentData()))
         row.addWidget(self.partner, 1)
+        lay.addLayout(row)
+        row = QHBoxLayout()
+        row.addStretch()
+        self.delete_button = QPushButton(icon("edit-delete"), T("Belegung löschen"))
+        self.delete_button.setToolTip(T("Löscht die Funktion, die gerade angezeigt wird. Auf das Makropad kommt es mit "
+                                        "„Anwenden“."))
+        self.delete_button.clicked.connect(lambda _c=False: self.delete_requested.emit())
+        row.addWidget(self.delete_button)
         lay.addLayout(row)
         self.options = QWidget()
         row = QHBoxLayout(self.options)
@@ -49,6 +61,11 @@ class TriggerBar(QWidget):
         self.repeat.clicked.connect(lambda _on: self._options())
         self.toggle.clicked.connect(lambda _on: self._options())
         self.every.valueChanged.connect(lambda _v: self._options())
+
+    def set_delete(self, text, enabled):
+        """What the button removes, in words, and whether there is anything to remove."""
+        self.delete_button.setText(text)
+        self.delete_button.setEnabled(enabled)
 
     def _picked(self, trigger, partner):
         self.chosen.emit(trigger, partner or 0)

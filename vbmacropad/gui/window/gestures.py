@@ -31,6 +31,30 @@ class Gestures:
         else:
             self.doc.edit.extras[slot] = c.copy_action(action)
 
+    def function_name(self):
+        """In words, which function of the selected key the editor shows; None for its normal function."""
+        if self.trigger == "press":
+            return None
+        if self.trigger == "combo":
+            return T("Doppelbelegung mit {key}").format(key=c.key_label(self.partner)) if self.partner \
+                else T("Doppelbelegung")
+        return {"hold": T("Halten"), "double": T("Doppelklick"),
+                "turned": T("Drehen bei gedrücktem Knopf")}.get(self.trigger, self.trigger)
+
+    def delete_text(self):
+        what = self.function_name()
+        return T("{what} löschen").format(what=what) if what else T("Belegung löschen")
+
+    def delete_shown(self):
+        """The delete button: empty exactly the function that is shown (normal, holding, combination, ...)."""
+        what = self.function_name() or c.key_label(self.key)
+        had = self.action_at(self.key).kind != c.KIND_NONE
+        self.put_action(self.key, c.Action())
+        self.editor.load(self.action_at(self.key))
+        if had:
+            self._set_status(T("{what} gelöscht (noch nicht geschrieben).").format(what=what))
+        self.refresh()
+
     def choose_trigger(self, trigger, partner):
         self.trigger, self.partner = trigger, partner
         self.editor.load(self.action_at(self.key))
@@ -48,6 +72,8 @@ class Gestures:
         if self.trigger != "press" and self.trigger not in extras.triggers_of(self.key):
             self.trigger, self.partner = "press", 0
         self.trigger_bar.show_state(self.doc.edit, self.layer, self.key, self.trigger, self.partner)
+        assigned = self.action_at(self.key).kind != c.KIND_NONE
+        self.trigger_bar.set_delete(self.delete_text(), assigned and bool(self.trigger != "combo" or self.partner))
         text = T("Gesten und Regler …")
         if self.doc.edit.timing:                        # how full the extra memory is, always in sight
             percent = round(100 * extras.used_bytes(self.doc.edit) / c.POOL_SIZE)

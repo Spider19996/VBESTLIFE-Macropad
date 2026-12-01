@@ -84,6 +84,9 @@ class KeyActions:
 
     def fill_key_menu(self, menu, kid):
         menu.clear()
+        what = self.function_name() if kid == self.key else None       # shown now: holding, combination, ...
+        if what:
+            menu.addSection(T("Gerade angezeigt: {what}").format(what=what))
         a = self.action_at(kid)
         menu.addAction(icon("edit-copy"), T("Kopieren"), lambda: setattr(self, "clip", c.copy_action(a)))
         paste = menu.addAction(icon("edit-paste"), T("Einfügen"), lambda: self.set_action(kid, self.clip))
@@ -97,8 +100,10 @@ class KeyActions:
         menu.addSeparator()
         if kid == c.BUTTON_KEY:
             menu.addAction(icon("edit-copy"), T("Auf alle Ebenen übernehmen"), self.button_to_all_layers)
-        menu.addAction(icon("edit-undo"), T("Werkszustand"), lambda: self.set_action(kid, self.factory_of(kid)))
-        menu.addAction(icon("edit-clear"), T("Nicht belegt"), lambda: self.set_action(kid, c.Action()))
+        if not what:                                    # for an extra function "factory state" is the same as deleting
+            menu.addAction(icon("edit-undo"), T("Werkszustand"), lambda: self.set_action(kid, self.factory_of(kid)))
+        menu.addAction(icon("edit-clear"), self.delete_text() if what else T("Nicht belegt"),
+                       lambda: self.set_action(kid, c.Action()))
 
     def factory_of(self, kid):
         if kid == c.BUTTON_KEY:

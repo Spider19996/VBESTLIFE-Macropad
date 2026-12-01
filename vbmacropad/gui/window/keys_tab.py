@@ -51,6 +51,7 @@ class KeysTab:
         self.trigger_bar = TriggerBar()
         self.trigger_bar.chosen.connect(self.choose_trigger)
         self.trigger_bar.options_changed.connect(self.set_options)
+        self.trigger_bar.delete_requested.connect(self.delete_shown)
         right.addWidget(self.trigger_bar)
         right.addWidget(self.editor, 1)
         self.gesture_button = QPushButton(icon("configure"), T("Gesten und Regler …"))
