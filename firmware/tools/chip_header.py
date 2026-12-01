@@ -3,18 +3,19 @@
 
   chip_header.py check IMAGE                  show the entry, the key and whether all checksums are right
   chip_header.py set   IMAGE KEY OUTPUT       store KEY, recompute the checksums
+  chip_header.py key   IMAGE                  print the key if the header is valid (exit code 1 if it is not)
 
 Layout: the second entry of the header table (32 bytes at 0x40, scrambled with the ENC method and key 0xFFFF)
 points to isd_config.ini. The first 32 bytes of that file encode the chip key (the "chipkey.bin" format),
-followed by their CRC16; the entry holds the CRC16 of the file and of itself. Needs jl-misctools.
+followed by their CRC16; the entry holds the CRC16 of the file and of itself. Uses vendor/jl.
 """
 import os
 import struct
 import sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-MISCTOOLS = os.environ.get("JL_MISCTOOLS") or os.path.join(HERE, "..", "external", "jl-misctools")
-sys.path.insert(0, os.path.join(MISCTOOLS, "firmware"))
+VENDOR = os.path.join(HERE, "..", "vendor", "jl")
+sys.path.insert(0, VENDOR)
 from jltech.chipkeybin import chipkeybin_decode      # noqa: E402
 from jltech.cipher import jl_enc_cipher              # noqa: E402
 from jltech.crc import jl_crc16                      # noqa: E402
@@ -76,6 +77,15 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["check"] and len(sys.argv) == 3:
         with open(sys.argv[2], "rb") as f:
             print(check(f.read()))
+    elif sys.argv[1:2] == ["key"] and len(sys.argv) == 3:
+        with open(sys.argv[2], "rb") as f:
+            try:
+                found = check(f.read())
+            except Exception:                   # anything can be in a dump of a half written flash
+                sys.exit(1)
+        if not ok(found):
+            sys.exit(1)
+        print(found["key"])
     elif sys.argv[1:2] == ["set"] and len(sys.argv) == 5:
         with open(sys.argv[2], "rb") as f:
             result = set_key(f.read(), int(sys.argv[3], 0))

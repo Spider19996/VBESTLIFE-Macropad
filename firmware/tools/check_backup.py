@@ -11,7 +11,7 @@ import tempfile
 
 import chip_header
 
-UNPACK = os.path.join(chip_header.MISCTOOLS, "firmware", "fwunpack_newfw.py")
+UNPACK = os.path.join(chip_header.VENDOR, "fwunpack_newfw.py")
 FLASH_SIZE = 0x80000
 OWN = (b"macropad_", b"mp_state_machine", b"app_macropad")      # names the custom firmware contains
 OWN_REASON = "this is the custom firmware"

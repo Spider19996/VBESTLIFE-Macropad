@@ -2,20 +2,20 @@
 # Back up, install and restore the macropad's flash (JieLi AC632N, 512 KiB). USE AT YOUR OWN RISK.
 #
 #   sudo bash flash.sh backup           only READS: the whole flash, twice, into backups/
-#   sudo bash flash.sh install IMAGE    writes the custom firmware (refused without a usable backup)
+#   sudo bash flash.sh install IMAGE    writes the custom firmware (refused without a usable backup
+#                                        or if the image is made for another key than the flash holds)
 #   sudo bash flash.sh restore BACKUP   writes a backup of the manufacturer's firmware back
+#   sudo bash flash.sh key              only READS: the key burnt into the chip and the key in its flash
 #
 # Write order: first the first sector is erased (from then on an interrupted chip starts its ROM boot loader
 # by itself), then everything behind it is written, the first sector last. Everything is read back and compared.
 #
-# Environment: JL_UBOOT_TOOL, JL_MISCTOOLS, PYTHON, BACKUPS (defaults below external/ and backups/)
+# Needs only Python 3 (nothing to download). Environment: PYTHON, BACKUPS (default backups/), BOOTLOADER
+# (path of bootloader.py), IGNORE_KEY. The program runs the root-owned copy that privileged.py installs.
 set -euo pipefail
 HERE="$(cd "$(dirname "$(realpath "$0")")" && pwd)"
 FW="$(dirname "$HERE")"
-UBOOT="${JL_UBOOT_TOOL:-$FW/external/jl-uboot-tool}"
-export JL_MISCTOOLS="${JL_MISCTOOLS:-$FW/external/jl-misctools}"
-PYTHON="${PYTHON:-$FW/external/venv/bin/python}"
-[ -x "$PYTHON" ] || PYTHON=python3
+PYTHON="${PYTHON:-python3}"
 BACKUPS="${BACKUPS:-$FW/backups}"
 SIZE=0x80000
 
@@ -24,10 +24,9 @@ tool() { local name=$1; shift; "$PYTHON" -B "$HERE/$name" "$@"; }
 usable() { tool check_backup.py "$@"; }     # prints the usable manufacturer backups; fails if there is none
 
 MODE="${1:-}"
-case "$MODE" in backup) ;; install|restore) [ -f "${2:-}" ] || die "File missing: ${2:-?}" ;;
-    *) sed -n '2,11p' "$0"; exit 2 ;; esac
+case "$MODE" in backup|key) ;; install|restore) [ -f "${2:-}" ] || die "File missing: ${2:-?}" ;;
+    *) sed -n '2,13p' "$0"; exit 2 ;; esac
 [ "$(id -u)" = 0 ] || die "Please run with sudo."
-[ -f "$UBOOT/jluboottool.py" ] || die "jl-uboot-tool not found in $UBOOT"
 [ -n "${2:-}" ] && FILE="$(realpath "$2")"
 
 mkdir -p "$BACKUPS"
@@ -53,9 +52,37 @@ if [ "$MODE" = install ]; then
 First run: sudo bash flash.sh backup (while the manufacturer's firmware is still on the macropad)."
 fi
 
-SG="$(sudo -u "${SUDO_USER:-root}" "$PYTHON" -B "$HERE/bootloader.py")" || die "Boot loader not found."
+# bootloader.py runs as the user, not as root (BOOTLOADER: the program passes the one of the project folder)
+BOOT="${BOOTLOADER:-$HERE/bootloader.py}"
+[ -f "$BOOT" ] || die "bootloader.py not found: $BOOT"
+SG="$(sudo -u "${SUDO_USER:-root}" "$PYTHON" -B "$BOOT")" || die "Boot loader not found."
+case "$SG" in /dev/sg[0-9]*) ;; *) die "Unexpected boot loader device: $SG" ;; esac
 echo "Boot loader: $SG"
-jl() { (cd "$WORK" && "$PYTHON" -B "$UBOOT/jluboottool.py" --device "$SG" "$@"); }
+jl() { (cd "$WORK" && "$PYTHON" -B "$HERE/jlflash.py" "$SG" "$@"); }
+
+read_chip() {       # $1 = how many bytes of the flash to read into chip.bin; also learns the key burnt into the chip
+    jl "key" "read 0 $1 chip.bin" >"$WORK/jl.out" 2>&1 || true
+    CHIPKEY="$(tr '\r' '\n' < "$WORK/jl.out" | sed -n 's/^Chip key: //p' | tail -1)"
+    [ -n "$CHIPKEY" ] && echo "Chip key (burnt into the chip): $CHIPKEY"
+    return 0
+}
+
+same_key() {        # $1 = what the chip holds, $2 = image: never write an image made for another chip's key
+    local chip new from
+    new="$(tool chip_header.py key "$2" 2>/dev/null)" || die "The image has no valid flash header: nothing was written."
+    chip="${CHIPKEY:-}"; from="burnt into the chip"
+    if [ -z "$chip" ]; then             # the chip did not tell: use what its flash holds
+        chip="$(tool chip_header.py key "$1" 2>/dev/null)" || {
+            echo "The key of the chip cannot be read and its flash has no valid header: the key cannot be compared."; return 0; }
+        from="in the flash"
+    fi
+    if [ "$chip" != "$new" ]; then
+        jl "reset" >/dev/null 2>&1 || true          # nothing is written: let the macropad start again
+        [ "${IGNORE_KEY:-}" = 1 ] && { echo "WARNING: the chip has key $chip ($from), the image has $new: written anyway (IGNORE_KEY=1)."; return 0; }
+        die "WRONG CHIP KEY: the chip has key $chip ($from), the image is made for $new. Nothing was written. Build again with the backup of THIS macropad (or run with IGNORE_KEY=1 if you are sure)."
+    fi
+    echo "Chip key $chip: the image fits this chip."
+}
 
 write_image() {     # $1 = image, may be shorter than the flash: the rest stays as it is
     head -c 4096 "$1" > "$WORK/head.bin"
@@ -67,6 +94,11 @@ write_image() {     # $1 = image, may be shorter than the flash: the rest stays 
 }
 
 case "$MODE" in
+key)
+    jl "key" "read 0 0x2000 head.bin" "reset" || true
+    IN_FLASH="$(tool chip_header.py key "$WORK/head.bin" 2>/dev/null)" || IN_FLASH="(no valid header)"
+    echo "Key in the flash: $IN_FLASH"
+    ;;
 backup)
     jl "read 0 $SIZE a.bin" "read 0 $SIZE b.bin" "reset" || true
     [ "$(stat -c %s "$WORK/a.bin" 2>/dev/null)" = $((SIZE)) ] || die "Reading failed."
@@ -80,7 +112,8 @@ backup)
     ;;
 install)
     cp "$FILE" "$WORK/image.bin"
-    jl "read 0 $SIZE chip.bin" || true
+    read_chip "$SIZE"
+    same_key "$WORK/chip.bin" "$FILE"
     if [ "${SETTINGS:-keep}" = keep ] && AT="$(tool settings_area.py "$WORK/chip.bin" "$WORK/image.bin")"; then
         head -c $((AT)) "$FILE" > "$WORK/image.bin"
         echo "Your settings are kept (nothing is written from $AT on)."
@@ -91,6 +124,8 @@ install)
     echo "INSTALLED and verified."
     ;;
 restore)
+    read_chip 0x2000
+    same_key "$WORK/chip.bin" "$FILE"
     write_image "$FILE"
     echo "RESTORED and verified."
     ;;

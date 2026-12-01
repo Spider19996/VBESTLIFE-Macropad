@@ -5,8 +5,9 @@
   python3 build.py --chip-key 0x1234 --out build/macropad.bin
 
 The image has to be encrypted for the key of the chip it is written to. Every chip can have its own, so it is
-read from the backup of your macropad (see README.md). Paths of the downloads: --sdk, --toolchain,
---misctools (or JL_SDK, JL_TOOLCHAIN, JL_MISCTOOLS); the defaults are below external/.
+read from the backup of your macropad (see README.md). The SDK files are in vendor/sdk; they are copied to
+external/sdk-work and changed there (sdk.patch), vendor/sdk itself stays as it is. The toolchain is a download:
+--toolchain (or JL_TOOLCHAIN), default below external/.
 """
 import argparse
 import hashlib
@@ -17,7 +18,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-SDK_COMMIT = "62bf8355f27129339580468bcd813aa3b451373f"
+SDK_SOURCE = os.path.join(HERE, "vendor", "sdk")
 BOARD_FILES = ("board_ac632n_macropad.c", "board_ac632n_macropad_cfg.h",
                "board_ac632n_macropad_global_build_cfg.h")
 IMAGE_END = 0x3E000                         # behind this the chip keeps data of its own: never part of an image
@@ -35,21 +36,32 @@ def link(target, place):
         os.remove(place)
     elif os.path.exists(place):
         sys.exit(f"{place} exists and is not a link - please move it away.")
+    os.makedirs(os.path.dirname(place), exist_ok=True)      # the SDK files may not have this folder any more
     os.symlink(target, place)
 
 
-def prepare(sdk):
-    """Apply our changes to the SDK (once) and link our sources into it."""
-    head = run("git", "-C", sdk, "rev-parse", "HEAD", capture_output=True, text=True).stdout.strip()
-    if head != SDK_COMMIT:
-        sys.exit(f"The SDK has to be at commit {SDK_COMMIT} (it is at {head}).")
-    with open(os.path.join(sdk, "apps/hid/board/bd19/board_config.h"), encoding="utf-8", errors="replace") as f:
+def apply_patch(work):
+    """sdk.patch onto the copy. The copy gets a repository of its own first: inside another repository (this
+    project) git apply silently skips every path that is not below the repository's top folder."""
+    run("git", "init", "--quiet", work)
+    done = subprocess.run(["git", "apply", "--whitespace=nowarn", os.path.join(HERE, "sdk.patch")], cwd=work,
+                          capture_output=True, text=True)
+    with open(os.path.join(work, "apps/hid/board/bd19/board_config.h"), encoding="utf-8", errors="replace") as f:
         patched = "CONFIG_BOARD_AC632N_MACROPAD" in f.read()
-    if not patched:
-        run("git", "-C", sdk, "apply", "--whitespace=nowarn", os.path.join(HERE, "sdk.patch"))
-    link(os.path.join(HERE, "src"), os.path.join(sdk, "apps/hid/examples/macropad"))
+    if done.returncode or not patched:                  # judge by the result, not by the exit code
+        sys.exit("sdk.patch could not be applied:\n" + done.stderr[-2000:])
+    shutil.rmtree(os.path.join(work, ".git"))
+
+
+def prepare(work):
+    """A fresh copy of the SDK files, with our changes applied and our sources linked in."""
+    shutil.rmtree(work, ignore_errors=True)
+    shutil.copytree(SDK_SOURCE, work)
+    apply_patch(work)
+    link(os.path.join(HERE, "src"), os.path.join(work, "apps/hid/examples/macropad"))
     for name in BOARD_FILES:
-        link(os.path.join(HERE, "board", name), os.path.join(sdk, "apps/hid/board/bd19", name))
+        link(os.path.join(HERE, "board", name), os.path.join(work, "apps/hid/board/bd19", name))
+    shutil.copy(os.path.join(HERE, "nobt", "bt_stub.c"), os.path.join(work, "apps/hid/modules/bt_stub.c"))
 
 
 def main():
@@ -59,13 +71,9 @@ def main():
     key.add_argument("--backup", help="dump of your macropad; the chip key is read from it")
     key.add_argument("--chip-key", type=lambda x: int(x, 0))
     parser.add_argument("--out", default=os.path.join(HERE, "build", "macropad.bin"))
-    parser.add_argument("--sdk", default=os.environ.get("JL_SDK") or os.path.join(external, "fw-AC63_BT_SDK"))
     parser.add_argument("--toolchain", default=os.environ.get("JL_TOOLCHAIN") or os.path.join(external, "toolchain"))
-    parser.add_argument("--misctools",
-                        default=os.environ.get("JL_MISCTOOLS") or os.path.join(external, "jl-misctools"))
     args = parser.parse_args()
-    sdk, chain = os.path.abspath(args.sdk), os.path.abspath(args.toolchain)
-    os.environ["JL_MISCTOOLS"] = os.path.abspath(args.misctools)
+    sdk, chain = os.path.join(external, "sdk-work"), os.path.abspath(args.toolchain)
     sys.path.insert(0, os.path.join(HERE, "tools"))
     import chip_header
     chip_key = args.chip_key
@@ -86,6 +94,9 @@ def main():
                 f"#define MP_RELEASE {release}\n#define MP_BUILD {build}\n")
 
     out = os.path.abspath(args.out)
+    info = os.path.splitext(out)[0] + ".info"
+    if os.path.exists(info):
+        os.remove(info)                     # it describes the old image
     work = os.path.splitext(out)[0] + ".work"
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
@@ -95,6 +106,8 @@ def main():
         os.remove(elf)                      # never continue with an old result
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
     resource.setrlimit(resource.RLIMIT_NOFILE, (min(8192, hard), hard))       # the linker opens many files
+    # always build everything: old results remember full paths (a moved folder would not build any more)
+    shutil.rmtree(os.path.join(sdk, "apps/hid/board/bd19/objs"), ignore_errors=True)
     log = os.path.join(work, "make.log")
     with open(log, "w") as f:               # the SDK's Makefile fails after linking: judge by the result
         subprocess.run(["make", "-C", os.path.join(sdk, "apps/hid/board/bd19"), f"-j{os.cpu_count()}",
@@ -126,8 +139,7 @@ def main():
     if end % 0x1000 or not 0x16000 <= end <= 0x24000:
         sys.exit(f"Unexpected size {end:#x}")
 
-    misc = os.path.join(os.environ["JL_MISCTOOLS"], "firmware")
-    run(sys.executable, "-B", os.path.join(misc, "recrypt.py"), "jl_isd.bin", "recrypted.bin", "0xFFFF",
+    run(sys.executable, "-B", os.path.join(chip_header.VENDOR, "recrypt.py"), "jl_isd.bin", "recrypted.bin", "0xFFFF",
         hex(chip_key), "0x2000", hex(end), cwd=work, stdout=subprocess.DEVNULL)
     with open(os.path.join(work, "recrypted.bin"), "rb") as f:
         image = chip_header.set_key(f.read(), chip_key)
@@ -144,8 +156,11 @@ def main():
             sys.exit("The program inside the image differs from the build.")
     with open(out, "wb") as f:
         f.write(image)
+    digest = hashlib.sha256(image).hexdigest()
+    with open(info, "w", encoding="utf-8") as f:       # what is inside the image, whatever VERSION says later
+        f.write(f"release {release}\nbuild {build}\nsha256 {digest}\n")
     print(f"Firmware {release} (build {build}): {out}")
-    print("sha256", hashlib.sha256(image).hexdigest())
+    print("sha256", digest)
 
 
 if __name__ == "__main__":

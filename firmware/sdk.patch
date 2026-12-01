@@ -1,8 +1,7 @@
 diff --git a/apps/common/device/usb/device/custom_hid.c b/apps/common/device/usb/device/custom_hid.c
-index 5cf3471..aae3424 100644
 --- a/apps/common/device/usb/device/custom_hid.c
 +++ b/apps/common/device/usb/device/custom_hid.c
-@@ -66,6 +66,16 @@ static const u8 sHIDDescriptor[] = {
+@@ -66,6 +66,16 @@
  };
  
  
@@ -19,7 +18,7 @@ index 5cf3471..aae3424 100644
  static const u8 sHIDReportDesc[] = {
      USAGE_PAGE(2, 0x02, 0xff),
      USAGE(1, 0x02),
-@@ -84,6 +94,7 @@ static const u8 sHIDReportDesc[] = {
+@@ -84,6 +94,7 @@
      OUTPUT(1, 0x00),
      END_COLLECTION,
  };
@@ -28,10 +27,17 @@ index 5cf3471..aae3424 100644
  static u32 get_hid_report_desc_len(u32 index)
  {
 diff --git a/apps/common/device/usb/device/descriptor.c b/apps/common/device/usb/device/descriptor.c
-index 67026db..ddf7423 100644
 --- a/apps/common/device/usb/device/descriptor.c
 +++ b/apps/common/device/usb/device/descriptor.c
-@@ -36,8 +36,13 @@ static const u8 sDeviceDescriptor[] = { //<Device Descriptor
+@@ -7,7 +7,6 @@
+ 
+ #include "usb/device/usb_stack.h"
+ #include "usb/device/descriptor.h"
+-#include "usb/device/uac_audio.h"
+ 
+ #include "app_config.h"
+ 
+@@ -36,8 +35,13 @@
      0x00,       // bDeviceSubClass: none
      0x00,       // bDeviceProtocol: none
      EP0_SETUP_LEN,//EP0_LEN,      // bMaxPacketSize0: 8/64 bytes
@@ -45,11 +51,32 @@ index 67026db..ddf7423 100644
      0x00, 0x01,     // bcdDevice: version 1.0
      0x01,       // iManufacturer: Index to string descriptor that contains the string <Your Name> in Unicode
      0x02,       // iProduct: Index to string descriptor that contains the string <Your Product Name> in Unicode
+diff --git a/apps/common/device/usb/device/usb_device.c b/apps/common/device/usb/device/usb_device.c
+--- a/apps/common/device/usb/device/usb_device.c
++++ b/apps/common/device/usb/device/usb_device.c
+@@ -4,7 +4,6 @@
+ #include "usb/scsi.h"
+ #include "usb/device/hid.h"
+ #include "usb/device/custom_hid.h"
+-#include "usb/device/uac_audio.h"
+ #include "usb/device/cdc.h"
+ #include "irq.h"
+ #include "init.h"
+diff --git a/apps/common/device/usb/device/user_setup.c b/apps/common/device/usb/device/user_setup.c
+--- a/apps/common/device/usb/device/user_setup.c
++++ b/apps/common/device/usb/device/user_setup.c
+@@ -3,7 +3,6 @@
+ #include "usb/device/msd.h"
+ #include "usb/scsi.h"
+ #include "usb/device/hid.h"
+-#include "usb/device/uac_audio.h"
+ #include "irq.h"
+ #include "init.h"
+ #include "gpio.h"
 diff --git a/apps/hid/app_main.c b/apps/hid/app_main.c
-index bbfe936..7d3f933 100644
 --- a/apps/hid/app_main.c
 +++ b/apps/hid/app_main.c
-@@ -145,7 +145,10 @@ void app_main()
+@@ -145,7 +145,10 @@
  
      init_intent(&it);
  
@@ -62,32 +89,162 @@ index bbfe936..7d3f933 100644
      it.action = ACTION_HID_MAIN;
  #elif (CONFIG_APP_MOUSE_SINGLE)
 diff --git a/apps/hid/board/bd19/Makefile b/apps/hid/board/bd19/Makefile
-index f537452..9ddfcaa 100644
 --- a/apps/hid/board/bd19/Makefile
 +++ b/apps/hid/board/bd19/Makefile
-@@ -261,6 +261,7 @@ c_SRC_FILES := \
- 	../../../../apps/hid/board/bd19/board_ac6329e_demo.c \
- 	../../../../apps/hid/board/bd19/board_ac6329f_demo.c \
- 	../../../../apps/hid/board/bd19/board_ac632n_demo.c \
+@@ -195,125 +195,42 @@
+ 
+ # 需要编译的 .c 文件
+ c_SRC_FILES := \
+-	../../../../apps/common/audio/audio_digital_vol.c \
+-	../../../../apps/common/code_switch/code_switch.c \
+-	../../../../apps/common/debug/debug.c \
+-	../../../../apps/common/device/key/adkey.c \
+-	../../../../apps/common/device/key/ctmu_touch_key.c \
+-	../../../../apps/common/device/key/iokey.c \
+-	../../../../apps/common/device/key/irkey.c \
+-	../../../../apps/common/device/key/key_driver.c \
+-	../../../../apps/common/device/key/matrix_keyboard.c \
+-	../../../../apps/common/device/key/matrix_keyboard_ex_mcu.c \
+-	../../../../apps/common/device/key/touch_key.c \
+-	../../../../apps/common/device/optical_mouse_sensor/OMSensor_manage.c \
+-	../../../../apps/common/device/optical_mouse_sensor/hal3205/hal3205.c \
+-	../../../../apps/common/device/optical_mouse_sensor/hal3212/hal3212.c \
+-	../../../../apps/common/device/touch_pad/SYD9557M.c \
+-	../../../../apps/common/device/usb/device/cdc.c \
+ 	../../../../apps/common/device/usb/device/custom_hid.c \
+ 	../../../../apps/common/device/usb/device/descriptor.c \
+ 	../../../../apps/common/device/usb/device/hid.c \
+-	../../../../apps/common/device/usb/device/msd.c \
+ 	../../../../apps/common/device/usb/device/msd_upgrade.c \
+ 	../../../../apps/common/device/usb/device/task_pc.c \
+-	../../../../apps/common/device/usb/device/uac1.c \
+-	../../../../apps/common/device/usb/device/uac_stream.c \
+ 	../../../../apps/common/device/usb/device/usb_device.c \
+ 	../../../../apps/common/device/usb/device/user_setup.c \
+-	../../../../apps/common/device/usb/host/adb.c \
+-	../../../../apps/common/device/usb/host/aoa.c \
+-	../../../../apps/common/device/usb/host/audio.c \
+-	../../../../apps/common/device/usb/host/audio_demo.c \
+-	../../../../apps/common/device/usb/host/hid.c \
+-	../../../../apps/common/device/usb/host/usb_bulk_transfer.c \
+-	../../../../apps/common/device/usb/host/usb_ctrl_transfer.c \
+-	../../../../apps/common/device/usb/host/usb_host.c \
+-	../../../../apps/common/device/usb/host/usb_storage.c \
+ 	../../../../apps/common/device/usb/usb_config.c \
+-	../../../../apps/common/device/usb/usb_host_config.c \
+-	../../../../apps/common/ex_mcu/ex_mcu_uart.c \
+-	../../../../apps/common/temp_trim/adc_dtemp_alog.c \
+ 	../../../../apps/common/temp_trim/dtemp_pll_trim.c \
+-	../../../../apps/common/third_party_profile/common/custom_cfg.c \
+-	../../../../apps/common/third_party_profile/jieli/JL_rcsp/bt_trans_data/rcsp_hid_inter.c \
+-	../../../../apps/common/third_party_profile/jieli/JL_rcsp/rcsp_bluetooth.c \
+-	../../../../apps/common/third_party_profile/jieli/JL_rcsp/rcsp_updata/rcsp_ch_loader_download.c \
+-	../../../../apps/common/third_party_profile/jieli/JL_rcsp/rcsp_updata/rcsp_user_update.c \
+-	../../../../apps/common/third_party_profile/jieli/gatt_common/le_gatt_client.c \
+-	../../../../apps/common/third_party_profile/jieli/gatt_common/le_gatt_common.c \
+-	../../../../apps/common/third_party_profile/jieli/gatt_common/le_gatt_server.c \
+-	../../../../apps/common/third_party_profile/jieli/online_db/online_db_deal.c \
+-	../../../../apps/common/third_party_profile/jieli/online_db/spp_online_db.c \
+ 	../../../../apps/common/update/testbox_update.c \
+-	../../../../apps/common/update/uart_update.c \
+-	../../../../apps/common/update/uart_update_master.c \
+ 	../../../../apps/common/update/update.c \
+ 	../../../../apps/hid/app_main.c \
+-	../../../../apps/hid/board/bd19/board_ac6321a_demo.c \
+-	../../../../apps/hid/board/bd19/board_ac6321a_mouse.c \
+-	../../../../apps/hid/board/bd19/board_ac6321a_stand_keyboard.c \
+-	../../../../apps/hid/board/bd19/board_ac6323a_demo.c \
+-	../../../../apps/hid/board/bd19/board_ac6328a_keyfob.c \
+-	../../../../apps/hid/board/bd19/board_ac6328b_demo.c \
+-	../../../../apps/hid/board/bd19/board_ac6329b_demo.c \
+-	../../../../apps/hid/board/bd19/board_ac6329c_demo.c \
+-	../../../../apps/hid/board/bd19/board_ac6329e_demo.c \
+-	../../../../apps/hid/board/bd19/board_ac6329f_demo.c \
+-	../../../../apps/hid/board/bd19/board_ac632n_demo.c \
 +	../../../../apps/hid/board/bd19/board_ac632n_macropad.c \
  	../../../../apps/hid/config/lib_btctrler_config.c \
- 	../../../../apps/hid/config/lib_btstack_config.c \
+-	../../../../apps/hid/config/lib_btstack_config.c \
  	../../../../apps/hid/config/lib_driver_config.c \
-@@ -273,6 +274,12 @@ c_SRC_FILES := \
- 	../../../../apps/hid/examples/gamebox/gamebox.c \
- 	../../../../apps/hid/examples/gamebox/key_mapping.c \
- 	../../../../apps/hid/examples/idle/app_idle.c \
+-	../../../../apps/hid/config/lib_media_config.c \
+ 	../../../../apps/hid/config/lib_profile_config.c \
+ 	../../../../apps/hid/config/lib_system_config.c \
+ 	../../../../apps/hid/config/lib_update_config.c \
+ 	../../../../apps/hid/config/log_config.c \
+-	../../../../apps/hid/examples/gamebox/app_gamebox.c \
+-	../../../../apps/hid/examples/gamebox/gamebox.c \
+-	../../../../apps/hid/examples/gamebox/key_mapping.c \
+-	../../../../apps/hid/examples/idle/app_idle.c \
+-	../../../../apps/hid/examples/keyboard/app_keyboard.c \
+-	../../../../apps/hid/examples/keyfob/app_keyfob.c \
+-	../../../../apps/hid/examples/keypage/app_keypage.c \
+-	../../../../apps/hid/examples/mouse_dual/app_mouse_dual.c \
+-	../../../../apps/hid/examples/mouse_single/app_mouse.c \
+-	../../../../apps/hid/examples/standard_keyboard/app_standard_keyboard.c \
+-	../../../../apps/hid/examples/standard_keyboard/usb_hid_devices.c \
+-	../../../../apps/hid/examples/voice_remote_control/app_remote_control.c \
+-	../../../../apps/hid/modules/bt/app_comm_ble.c \
+-	../../../../apps/hid/modules/bt/app_comm_edr.c \
+-	../../../../apps/hid/modules/bt/ble_hogp.c \
+-	../../../../apps/hid/modules/bt/edr_hid_user.c \
+-	../../../../apps/hid/modules/misc.c \
+-	../../../../apps/hid/modules/power/app_charge.c \
+-	../../../../apps/hid/modules/power/app_chargestore.c \
+-	../../../../apps/hid/modules/power/app_handshake.c \
 +	../../../../apps/hid/examples/macropad/app_macropad.c \
 +	../../../../apps/hid/examples/macropad/macropad_usb.c \
 +	../../../../apps/hid/examples/macropad/macropad_keys.c \
 +	../../../../apps/hid/examples/macropad/macropad_config.c \
 +	../../../../apps/hid/examples/macropad/macropad_extra.c \
 +	../../../../apps/hid/examples/macropad/macropad_led.c \
- 	../../../../apps/hid/examples/keyboard/app_keyboard.c \
- 	../../../../apps/hid/examples/keyfob/app_keyfob.c \
- 	../../../../apps/hid/examples/keypage/app_keypage.c \
+ 	../../../../apps/hid/modules/power/app_power_manage.c \
+-	../../../../apps/hid/modules/rtc_alarm.c \
+ 	../../../../apps/hid/modules/user_cfg.c \
++	../../../../apps/hid/modules/bt_stub.c \
+ 	../../../../apps/hid/version.c \
+ 	../../../../cpu/bd19/adc_api.c \
+-	../../../../cpu/bd19/audio_codec_clock.c \
+-	../../../../cpu/bd19/audio_decode/audio_decode.c \
+-	../../../../cpu/bd19/audio_encode/audio_encode.c \
+-	../../../../cpu/bd19/audio_pwm.c \
+-	../../../../cpu/bd19/audio_resample_demo.c \
+ 	../../../../cpu/bd19/charge.c \
+-	../../../../cpu/bd19/chargestore.c \
+-	../../../../cpu/bd19/handshake_timer.c \
+-	../../../../cpu/bd19/iic_hw.c \
+-	../../../../cpu/bd19/iic_soft.c \
+-	../../../../cpu/bd19/irflt.c \
+ 	../../../../cpu/bd19/ledc.c \
+-	../../../../cpu/bd19/ledc_test.c \
+ 	../../../../cpu/bd19/mcpwm.c \
+-	../../../../cpu/bd19/plcnt.c \
+ 	../../../../cpu/bd19/pwm_led.c \
+ 	../../../../cpu/bd19/setup.c \
+-	../../../../cpu/bd19/spi.c \
+ 	../../../../cpu/bd19/tone_player.c \
+-	../../../../cpu/bd19/uart_dev.c \
+ 
+ 
+ # 需要编译的 .S 文件
+@@ -349,18 +266,6 @@
+ 	--start-group \
+ 	../../../../cpu/bd19/liba/cpu.a \
+ 	../../../../cpu/bd19/liba/system.a \
+-	../../../../cpu/bd19/liba/btstack.a \
+-	../../../../cpu/bd19/liba/btctrler.a \
+-	../../../../cpu/bd19/liba/agreement.a \
+-	../../../../cpu/bd19/liba/rcsp_stack.a \
+-	../../../../cpu/bd19/liba/media.a \
+-	../../../../cpu/bd19/liba/media_app.a \
+-	../../../../cpu/bd19/liba/lc3_codec_lib.a \
+-	../../../../cpu/bd19/liba/usbc_codec_lib.a \
+-	../../../../cpu/bd19/liba/lib_adpcm_ima_code.a \
+-	../../../../cpu/bd19/liba/wtgv2_dec_lib.a \
+-	../../../../cpu/bd19/liba/wav_dec_lib.a \
+-	../../../../cpu/bd19/liba/opus_enc_lib.a \
+ 	../../../../cpu/bd19/liba/update.a \
+ 	--end-group \
+ 	-T../../../../cpu/bd19/sdk.ld \
 diff --git a/apps/hid/board/bd19/board_config.h b/apps/hid/board/bd19/board_config.h
-index 245ece4..29600bf 100644
 --- a/apps/hid/board/bd19/board_config.h
 +++ b/apps/hid/board/bd19/board_config.h
 @@ -5,7 +5,8 @@
@@ -109,7 +266,6 @@ index 245ece4..29600bf 100644
  #include "board_ac6321a_stand_keyboard_cfg.h"
  #include "board_ac6321a_mouse_cfg.h"
 diff --git a/apps/hid/include/app_action.h b/apps/hid/include/app_action.h
-index 359943e..6eaebf3 100644
 --- a/apps/hid/include/app_action.h
 +++ b/apps/hid/include/app_action.h
 @@ -13,6 +13,7 @@
@@ -121,7 +277,6 @@ index 359943e..6eaebf3 100644
  #define ACTION_ELECTROCAR           0x000a
  
 diff --git a/apps/hid/include/app_config.h b/apps/hid/include/app_config.h
-index dfb1e8d..c0c0c1e 100644
 --- a/apps/hid/include/app_config.h
 +++ b/apps/hid/include/app_config.h
 @@ -16,7 +16,8 @@
@@ -135,10 +290,9 @@ index dfb1e8d..c0c0c1e 100644
  #define CONFIG_APP_MOUSE_SINGLE             0//单模切换
  #define CONFIG_APP_MOUSE_DUAL               0//同时开双模
 diff --git a/cpu/bd19/setup.c b/cpu/bd19/setup.c
-index 747b5e3..2bcd3b4 100644
 --- a/cpu/bd19/setup.c
 +++ b/cpu/bd19/setup.c
-@@ -152,6 +152,10 @@ void setup_arch()
+@@ -152,6 +152,10 @@
      JL_UART0->CON0 |= BIT(2); //use lp waiting, must set Tx pending Enable
  
      memory_init();
