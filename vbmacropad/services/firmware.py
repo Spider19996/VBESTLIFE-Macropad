@@ -1,7 +1,5 @@
 """State of the custom firmware on this PC: backups, the built image and the commands of the firmware scripts."""
-import getpass
 import glob
-import importlib.util
 import os
 import shutil
 import subprocess
@@ -114,30 +112,24 @@ def build_command(backup_path):
             "--backup", backup_path]
 
 
-class NotInstalled(Exception):
-    """The root-owned copy of the flash scripts is missing or out of date."""
+RULE = "/etc/udev/rules.d/70-vbestlife-macropad.rules"
 
 
-def privileged():
-    """tools/privileged.py (which lists what runs as root) as a module."""
-    spec = importlib.util.spec_from_file_location("fw_privileged", os.path.join(FOLDER, "tools", "privileged.py"))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+class NoAccess(Exception):
+    """The udev rule that lets the user open the macropad's boot loader is not installed."""
 
 
-def privileged_ready(dest=None):
-    module = privileged()
-    return module.installed(dest or module.DEST)
+def access_ready(rule=RULE):
+    """Is the rule for the boot loader installed? Without it only root can flash."""
+    try:
+        with open(rule, encoding="utf-8") as f:
+            return 'SUBSYSTEM=="scsi_generic"' in f.read()
+    except OSError:
+        return False
 
 
-def flash_command(mode, image=None, dest=None):
-    """flash.sh needs root; the system asks for the password (pkexec). It runs the root-owned copy of the scripts,
-    never the files of this folder, which anything running as the user could have changed."""
-    module = privileged()
-    dest = dest or module.DEST
-    if not module.installed(dest):
-        raise NotInstalled(dest)
-    return ["pkexec", "env", f"SUDO_USER={getpass.getuser()}", f"BACKUPS={BACKUPS}",
-            f"BOOTLOADER={os.path.join(FOLDER, 'tools', 'bootloader.py')}", "bash",
-            os.path.join(dest, "firmware", "tools", "flash.sh"), mode, *([image] if image else [])]
+def flash_command(mode, image=None, rule=RULE):
+    """flash.sh as the user: the rule installed by install.sh lets the logged-in user open the boot loader."""
+    if not access_ready(rule):
+        raise NoAccess(rule)
+    return ["bash", os.path.join(FOLDER, "tools", "flash.sh"), mode, *([image] if image else [])]

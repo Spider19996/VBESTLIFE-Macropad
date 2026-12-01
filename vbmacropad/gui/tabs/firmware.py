@@ -236,10 +236,9 @@ class FirmwareTab(QWidget):
         self.refresh_state()
 
     def make_backup(self):
-        if not self.installed_or_explain():
+        if not self.access_or_explain():
             return
-        text = T("Die Firmware wird nur gelesen, nichts wird geschrieben. Das System fragt nach dem Passwort. "
-                 "Auslesen?")
+        text = T("Die Firmware wird nur gelesen, nichts wird geschrieben. Auslesen?")
         if fw.backup():
             text = T("Es gibt schon eine Sicherung der Original-Firmware. Sie bleibt unverändert; gelesen wird der "
                      "jetzige Stand als zusätzliche Datei.") + "\n\n" + text
@@ -259,7 +258,7 @@ class FirmwareTab(QWidget):
             self.start(fw.build_command(saved), T("Gebaut."))
 
     def install(self):
-        if not self.installed_or_explain():
+        if not self.access_or_explain():
             return
         if fw.backup() and fw.built_image() and self.confirm(
                 T("Firmware flashen"), T("Eigene Firmware jetzt flashen? Das Makropad nicht abziehen. Eigene "
@@ -320,7 +319,7 @@ class FirmwareTab(QWidget):
         self.window.read()
 
     def restore(self):
-        if not self.installed_or_explain():
+        if not self.access_or_explain():
             return
         saved = fw.backup()
         if saved and self.confirm(T("Firmware flashen"), T("Original-Firmware aus dieser Sicherung zurückspielen? Es gelten "
@@ -328,19 +327,18 @@ class FirmwareTab(QWidget):
             self.flash("restore", saved, "RESTORED and verified", T("Original-Firmware ist wieder drauf."))
 
     # -- running the scripts
-    def explain_install(self):
-        QMessageBox.information(self, T("Flashen"), T("Das Flashen läuft als Root. Aus Sicherheitsgründen startet das "
-                                                      "Programm dafür nur eine Kopie der Skripte, die nur Root ändern "
-                                                      "kann. Sie muss einmal installiert werden, und erneut, wenn sich "
-                                                      "Dateien in firmware/tools oder firmware/vendor ändern. In einem "
-                                                      "Terminal im Projektordner:")
-                                + "\n\nsudo bash firmware/tools/install_privileged.sh")
+    def explain_access(self):
+        QMessageBox.information(self, T("Flashen"), T("Zum Flashen muss dein Benutzer das Makropad im Bootloader-Modus "
+                                                      "öffnen dürfen. Das erlaubt eine Regel, die einmal installiert "
+                                                      "wird (sie gibt keinem anderen Gerät Rechte). In einem Terminal "
+                                                      "im Projektordner:") + "\n\n./install.sh\n\n"
+                                + T("Danach das Makropad kurz aus- und wieder einstecken."))
 
-    def installed_or_explain(self):
-        """Before asking the user anything: can the root part run at all?"""
-        if fw.privileged_ready():
+    def access_or_explain(self):
+        """Before asking the user anything: may the boot loader be opened at all?"""
+        if fw.access_ready():
             return True
-        self.explain_install()
+        self.explain_access()
         return False
 
     def flash(self, mode, image, marker, success):
@@ -349,8 +347,8 @@ class FirmwareTab(QWidget):
             return
         try:
             command = fw.flash_command(mode, image)
-        except fw.NotInstalled:
-            self.explain_install()
+        except fw.NoAccess:
+            self.explain_access()
             return
         window.active_timer.stop()                  # leave the device alone while flash.sh works on it
         if window.events:

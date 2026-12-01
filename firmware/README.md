@@ -9,11 +9,12 @@ lighting effects and the layer LEDs (shown while the layer key is held). Protoco
 
 ## In the program
 
-Run `./install.sh` first. It gives your user access to the macropad and copies the scripts that run as root
-when flashing to `/usr/local/lib/vbestlife-macropad`, a place only root can change; the program starts only that
-copy. After a change to `firmware/tools` or `firmware/vendor` the copy is out of date and the tab asks for
-`sudo bash firmware/tools/install_privileged.sh`. Then open the tab **Firmware** and go from top to bottom:
-back up the factory firmware, get the toolchain, build, flash. The rest of this page is the same by hand.
+Run `./install.sh` first. It gives your user access to the macropad, also while it is flashed: while the chip is in
+its boot loader it shows up as a SCSI device of the vendor "BD19", and the installed udev rule lets the logged-in
+user open exactly that, no other device. So flashing needs **no root and no password**. Unplug and plug in the
+macropad once after installing. Then open the tab **Firmware** and go from top to bottom: back up the factory
+firmware, get the toolchain, build, flash. The rest of this page is the same by hand (without the rule, put `sudo`
+in front of `flash.sh`).
 
 ## What you need
 
@@ -40,9 +41,9 @@ the tested file is accepted.
 ## Steps
 
 ```bash
-sudo bash firmware/tools/flash.sh backup                                          # 1. back up the factory firmware
+bash firmware/tools/flash.sh backup                                          # 1. back up the factory firmware
 python3 firmware/build.py --backup firmware/backups/manufacturer-DATE.bin   # 2. build
-sudo bash firmware/tools/flash.sh install firmware/build/macropad.bin             # 3. install
+bash firmware/tools/flash.sh install firmware/build/macropad.bin             # 3. install
 ```
 
 1. **Backup first.** The factory firmware cannot be downloaded anywhere; without the backup the script refuses
@@ -55,10 +56,10 @@ sudo bash firmware/tools/flash.sh install firmware/build/macropad.bin           
 program (firmware 2, 3, …); raise it for a published update. `build` is an internal counter that goes up with
 every change of the firmware; the program uses it to know what the firmware can do, so it never goes back.
 
-Back to the factory firmware: `sudo bash firmware/tools/flash.sh restore firmware/backups/manufacturer-DATE.bin`
+Back to the factory firmware: `bash firmware/tools/flash.sh restore firmware/backups/manufacturer-DATE.bin`
 
 **Wrong chip key:** the image is encrypted for the key of the chip (it comes from your backup). `flash.sh` asks the
-chip for the key burnt into it and refuses an image made for another one (`sudo bash firmware/tools/flash.sh key` shows
+chip for the key burnt into it and refuses an image made for another one (`bash firmware/tools/flash.sh key` shows
 it). Only if the chip does not answer, the key in the flash header is used. `IGNORE_KEY=1` writes anyway.
 
 **If the macropad does not start:** hold key 1 (top left) while plugging in, then run `install` or `restore` again.

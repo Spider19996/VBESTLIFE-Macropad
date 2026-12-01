@@ -857,7 +857,6 @@ EN = {
     "{name}: selbst geladene Datei (Abbrechen = herunterladen)": "{name}: file you downloaded (Cancel = download it)",
     "Sicherung der Original-Firmware": "Backup of the factory firmware",
     "Das ist keine vollständige Sicherung der Original-Firmware.": "This is not a complete backup of the factory firmware.",
-    "Die Firmware wird nur gelesen, nichts wird geschrieben. Das System fragt nach dem Passwort. Auslesen?": "The firmware is only read, nothing is written. The system asks for your password. Read it?",
     "Original-Firmware gesichert. Eine Kopie gut aufheben und nicht weitergeben.": "Factory firmware backed up. Keep a copy somewhere safe and do not pass it on.",
     "Gebaut.": "Built.",
     "Flashen": "Flash",
@@ -908,7 +907,6 @@ EN = {
     "Die Sicherung liegt hier und lässt sich im Reiter „Sicherung“ laden:": "The backup is here and can be loaded in the tab \"Backup\":",
     "Einstellungen zurückgespielt ({n} Werte).": "Settings written back ({n} values).",
     "Die Einstellungen waren erhalten geblieben.": "The settings had been kept.",
-    "Das Flashen läuft als Root. Aus Sicherheitsgründen startet das Programm dafür nur eine Kopie der Skripte, die nur Root ändern kann. Sie muss einmal installiert werden, und erneut, wenn sich Dateien in firmware/tools oder firmware/vendor ändern. In einem Terminal im Projektordner:": "Flashing runs as root. For safety the program only starts a copy of the scripts that only root can change. It has to be installed once, and again when files in firmware/tools or firmware/vendor change. In a terminal in the project folder:",
     "Prüfe die vorhandenen Dateien …": "Checking the existing files …",
     "Belegung löschen": "Delete assignment",
     "{what} löschen": "Delete {what}",
@@ -925,4 +923,7 @@ EN = {
     "Weiß": "White",
     "Eigene Farbe": "Own colour",
     "Wie Tasten mit „Ein/Aus“ leuchten, solange sie eingeschaltet sind.": "How keys with “On/off” light up while they are on.",
+    "Zum Flashen muss dein Benutzer das Makropad im Bootloader-Modus öffnen dürfen. Das erlaubt eine Regel, die einmal installiert wird (sie gibt keinem anderen Gerät Rechte). In einem Terminal im Projektordner:": "To flash, your user has to be allowed to open the macropad in boot loader mode. A rule that is installed once allows it (it gives no other device any rights). In a terminal in the project folder:",
+    "Danach das Makropad kurz aus- und wieder einstecken.": "Then unplug the macropad and plug it in again.",
+    "Die Firmware wird nur gelesen, nichts wird geschrieben. Auslesen?": "The firmware is only read, nothing is written. Read it?",
 }

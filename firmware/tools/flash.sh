@@ -1,17 +1,19 @@
 #!/bin/bash
 # Back up, install and restore the macropad's flash (JieLi AC632N, 512 KiB). USE AT YOUR OWN RISK.
 #
-#   sudo bash flash.sh backup           only READS: the whole flash, twice, into backups/
-#   sudo bash flash.sh install IMAGE    writes the custom firmware (refused without a usable backup
-#                                        or if the image is made for another key than the flash holds)
-#   sudo bash flash.sh restore BACKUP   writes a backup of the manufacturer's firmware back
-#   sudo bash flash.sh key              only READS: the key burnt into the chip and the key in its flash
+#   bash flash.sh backup                only READS: the whole flash, twice, into backups/
+#   bash flash.sh install IMAGE         writes the custom firmware (refused without a usable backup
+#                                        or if the image is made for another key than the chip has)
+#   bash flash.sh restore BACKUP        writes a backup of the manufacturer's firmware back
+#   bash flash.sh key                   only READS: the key burnt into the chip and the key in its flash
+# No root needed: ./install.sh installs a udev rule that lets the logged-in user open the macropad's boot loader.
+# Without that rule, run it with sudo.
 #
 # Write order: first the first sector is erased (from then on an interrupted chip starts its ROM boot loader
 # by itself), then everything behind it is written, the first sector last. Everything is read back and compared.
 #
 # Needs only Python 3 (nothing to download). Environment: PYTHON, BACKUPS (default backups/), BOOTLOADER
-# (path of bootloader.py), IGNORE_KEY. The program runs the root-owned copy that privileged.py installs.
+# (path of bootloader.py), IGNORE_KEY.
 set -euo pipefail
 HERE="$(cd "$(dirname "$(realpath "$0")")" && pwd)"
 FW="$(dirname "$HERE")"
@@ -25,15 +27,14 @@ usable() { tool check_backup.py "$@"; }     # prints the usable manufacturer bac
 
 MODE="${1:-}"
 case "$MODE" in backup|key) ;; install|restore) [ -f "${2:-}" ] || die "File missing: ${2:-?}" ;;
-    *) sed -n '2,13p' "$0"; exit 2 ;; esac
-[ "$(id -u)" = 0 ] || die "Please run with sudo."
+    *) sed -n '2,15p' "$0"; exit 2 ;; esac
 [ -n "${2:-}" ] && FILE="$(realpath "$2")"
 
 mkdir -p "$BACKUPS"
 WORK="$(mktemp -d)"
 finish() {
     rm -rf "$WORK"
-    [ -n "${SUDO_USER:-}" ] && chown -R "$SUDO_USER:" "$BACKUPS" || true
+    [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ] && chown -R "$SUDO_USER:" "$BACKUPS" || true
 }
 trap finish EXIT
 
@@ -49,14 +50,19 @@ if [ "$MODE" = install ]; then
     shopt -u nullglob
     [ ${#FOUND[@]} -gt 0 ] && usable "${FOUND[@]}" >/dev/null 2>&1 || die \
 "LOCKED: there is no usable backup of the manufacturer's firmware in $BACKUPS - you could not go back.
-First run: sudo bash flash.sh backup (while the manufacturer's firmware is still on the macropad)."
+First run: bash flash.sh backup (while the manufacturer's firmware is still on the macropad)."
 fi
 
 # bootloader.py runs as the user, not as root (BOOTLOADER: the program passes the one of the project folder)
 BOOT="${BOOTLOADER:-$HERE/bootloader.py}"
 [ -f "$BOOT" ] || die "bootloader.py not found: $BOOT"
-SG="$(sudo -u "${SUDO_USER:-root}" "$PYTHON" -B "$BOOT")" || die "Boot loader not found."
+if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ]; then
+    SG="$(sudo -u "$SUDO_USER" "$PYTHON" -B "$BOOT")" || die "Boot loader not found."
+else
+    SG="$("$PYTHON" -B "$BOOT")" || die "Boot loader not found."
+fi
 case "$SG" in /dev/sg[0-9]*) ;; *) die "Unexpected boot loader device: $SG" ;; esac
+[ -r "$SG" ] && [ -w "$SG" ] || die "No access to $SG. Run ./install.sh once (it installs the udev rule that allows it) and plug the macropad in again, or run this with sudo."
 echo "Boot loader: $SG"
 jl() { (cd "$WORK" && "$PYTHON" -B "$HERE/jlflash.py" "$SG" "$@"); }
 

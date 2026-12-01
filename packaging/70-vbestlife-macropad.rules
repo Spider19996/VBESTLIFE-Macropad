@@ -1,3 +1,6 @@
 # VBESTLIFE macropad (USB 514c:8850): access for the logged-in user without sudo.
 # Only this vendor/product ID is matched, other keyboards are not touched.
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="514c", ATTRS{idProduct}=="8850", TAG+="uaccess"
+# The same macropad while it is flashed: the chip's boot loader shows up as a SCSI device of the vendor "BD19".
+# The logged-in user may open it (backing up, flashing, restoring); no other device is matched.
+SUBSYSTEM=="scsi_generic", ATTRS{vendor}=="BD19*", TAG+="uaccess"
