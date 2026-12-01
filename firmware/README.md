@@ -9,8 +9,11 @@ lighting effects and the layer LEDs (shown while the layer key is held). Protoco
 
 ## In the program
 
-Run `./install.sh` first (access to the macropad). Then open the tab **Firmware** and go from top to bottom:
-back up the factory firmware, get the build tools, build, flash. The rest of this page is the same by hand.
+Run `./install.sh` first. It gives your user access to the macropad and copies the scripts that run as root
+when flashing to `/usr/local/lib/vbestlife-macropad`, a place only root can change; the program starts only that
+copy. After a change to `firmware/tools` or `firmware/vendor` the copy is out of date and the tab asks for
+`sudo bash firmware/tools/install_privileged.sh`. Then open the tab **Firmware** and go from top to bottom:
+back up the factory firmware, get the toolchain, build, flash. The rest of this page is the same by hand.
 
 ## What you need
 

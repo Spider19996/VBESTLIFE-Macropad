@@ -30,10 +30,10 @@ Keep the folder where it is. Remove everything with `./install.sh --uninstall`.
 
 ## Two firmwares
 
-It can be installed in the program's *Firmware* tab (see the notes there first).
 The program works with the manufacturer's firmware, but **most features need the custom firmware** in
 [`firmware/`](firmware/README.md) (source code; back up the factory firmware first). The program shows
-which one is on the macropad and greys out what is not possible.
+which one is on the macropad and greys out what is not possible. The custom firmware is built on your PC and
+installed in the program's *Firmware* tab, see [`firmware/README.md`](firmware/README.md).
 
 | Manufacturer's firmware | Custom firmware, in addition |
 |---|---|
