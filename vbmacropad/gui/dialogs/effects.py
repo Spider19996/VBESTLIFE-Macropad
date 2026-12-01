@@ -234,3 +234,106 @@ class AnimDialog(QDialog):
         values = {nr: found[nr] for nr in c.ANIM_NUMBERS.values() if nr in found}
         values.pop(c.SETTING_BOOT_ANIM, None)               # switching it on only counts when written
         self.window.try_settings(values, lambda pad: pad.play_animation(), 12)
+
+
+class LatchDialog(QDialog):
+    """Keys with "on/off" light up while they are on. Changes are shown on a key right away and written with
+    "Apply" of the main window."""
+
+    def __init__(self, window):
+        super().__init__(window)
+        self.window = window
+        self.setWindowTitle(T("Einrastende Tasten"))
+        form = QFormLayout(self)
+        form.addRow(hint(T("Eine Taste mit „Ein/Aus“ (bei „Gilt beim: Drücken“) leuchtet, solange sie eingeschaltet "
+                           "ist, egal welcher Lichteffekt läuft.")))
+        self.enabled = QCheckBox(T("Dauerhaft leuchten"))
+        form.addRow(self.enabled)
+        self.color_mode = QComboBox()
+        for i, text in enumerate(("Weiß", "Eigene Farbe")):
+            self.color_mode.addItem(T(text), i)
+        form.addRow(T("Farbe:"), self.color_mode)
+        self.color_button = QPushButton()
+        self.color_button.clicked.connect(self.pick_color)
+        self.color_label = QLabel("")
+        form.addRow(self.color_label, self.color_button)
+        self.bright = QSpinBox()
+        self.bright.setRange(5, 100)
+        self.bright.setSingleStep(5)
+        self.bright.setSuffix(" %")
+        form.addRow(T("Helligkeit:"), self.bright)
+        row = QHBoxLayout()
+        reset = QPushButton(icon("edit-undo"), T("Werkswerte"))
+        reset.clicked.connect(lambda: self.store(c.LATCH_DEFAULTS))
+        row.addWidget(reset)
+        row.addStretch()
+        close = QPushButton(T("Schließen"))
+        close.clicked.connect(self.close)
+        row.addWidget(close)
+        form.addRow(row)
+        self.status = hint("")
+        form.addRow(self.status)
+        self.show_values()
+        self.enabled.clicked.connect(lambda on: self.store({"off": int(not on)}))
+        self.color_mode.activated.connect(self.mode_chosen)
+        self.bright.setKeyboardTracking(False)
+        self.bright.valueChanged.connect(lambda v: self.store({"bright": 0 if v >= 100 else v}))
+
+    @property
+    def values(self):
+        found = self.window.doc.edit.settings
+        return {name: found.get(nr, c.LATCH_DEFAULTS[name]) for name, nr in c.LATCH_NUMBERS.items()}
+
+    def show_values(self):
+        v = self.values
+        for w in (self.enabled, self.bright):
+            w.blockSignals(True)
+        self.enabled.setChecked(not v["off"])
+        self.bright.setValue(v["bright"] or 100)
+        for w in (self.enabled, self.bright):
+            w.blockSignals(False)
+        self.color_mode.setCurrentIndex(max(self.color_mode.findData(min(v["color"], 1)), 0))
+        rgb = rgb_hex((v["red"], v["green"], v["blue"]))
+        self.color_button.setText(rgb)
+        self.color_button.setStyleSheet(f"background-color: {rgb}; color: "
+                                        + ("black" if v["red"] + v["green"] * 2 + v["blue"] > 500 else "white"))
+        for widget in (self.color_label, self.color_button):
+            widget.setVisible(v["color"] == 1)
+        for widget in (self.color_mode, self.color_label, self.color_button, self.bright):
+            widget.setEnabled(not v["off"])
+        self.adjustSize()
+
+    def mode_chosen(self, _index):
+        changes = {"color": self.color_mode.currentData()}
+        v = self.values
+        if changes["color"] == 1 and not (v["red"] or v["green"] or v["blue"]):      # nothing stored yet: not black
+            changes.update({"red": 0, "green": 255, "blue": 0})
+        self.store(changes)
+
+    def pick_color(self):
+        v = self.values
+        col = QColorDialog.getColor(QColor(v["red"], v["green"], v["blue"]), self)
+        if col.isValid():
+            self.store({"red": col.red(), "green": col.green(), "blue": col.blue()})
+
+    def store(self, changes):
+        changes = {k: v for k, v in changes.items() if self.values.get(k) != v}
+        if not changes:
+            return
+        self.window.change_settings({c.LATCH_NUMBERS[k]: v for k, v in changes.items()})
+        self.status.setText(T("Wird mit „Anwenden“ ins Makropad geschrieben."))
+        self.show_values()
+        self.preview()
+
+    def preview(self):
+        """Light the selected key for a moment the way a latched key will look (not stored)."""
+        v = self.values
+        if v["off"]:
+            return
+        rgb = (v["red"], v["green"], v["blue"]) if v["color"] == 1 else (255, 255, 255)
+        level = v["bright"] or 100
+        shown = tuple(part * level // 100 for part in rgb)
+        key = self.window.key if 1 <= self.window.key <= c.N_LEDS else 1
+        if self.window.with_macropad(lambda pad: (pad.live_led(key, shown, 4), True)[1]):
+            self.window._set_status(T("Vorschau auf dem Makropad (noch nicht gespeichert)."))
+

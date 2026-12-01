@@ -71,6 +71,7 @@ for number, name in enumerate(("Games", "Video editing")):
 window = Window(demo=True)
 window.doc.load(setup)
 layer_names.shown = setup.names
+window.firmware_build = c.LATCH_MIN_BUILD               # new enough for the settings of latching keys
 window.apply_firmware(True)
 window.light_button.setEnabled(True)
 window.light_tab.enable_idle(True)

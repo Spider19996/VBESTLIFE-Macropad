@@ -917,5 +917,12 @@ EN = {
     "Halten": "holding",
     "Gerade angezeigt: {what}": "Shown now: {what}",
     "{what} gelöscht (noch nicht geschrieben).": "{what} deleted (not written yet).",
-    "Löscht die Funktion, die gerade angezeigt wird. Auf das Makropad kommt es mit „Anwenden“.": "Deletes the function that is shown right now. It reaches the macropad with “Apply”.",
+    "Auf das Makropad kommt es mit „Anwenden“.": "It reaches the macropad with “Apply”.",
+    "Einrastende Tasten": "Latching keys",
+    "Einrastende Tasten …": "Latching keys …",
+    "Eine Taste mit „Ein/Aus“ (bei „Gilt beim: Drücken“) leuchtet, solange sie eingeschaltet ist, egal welcher Lichteffekt läuft.": "A key with “On/off” (with “Applies to: Press”) lights up as long as it is on, whatever light effect is running.",
+    "Dauerhaft leuchten": "Light permanently",
+    "Weiß": "White",
+    "Eigene Farbe": "Own colour",
+    "Wie Tasten mit „Ein/Aus“ leuchten, solange sie eingeschaltet sind.": "How keys with “On/off” light up while they are on.",
 }

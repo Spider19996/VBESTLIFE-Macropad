@@ -1,9 +1,8 @@
 """Above the function list: for which kind of press the function is chosen, and how it behaves."""
 from PyQt6.QtCore import (pyqtSignal)
-from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox, QCheckBox, QSpinBox,
-                             QPushButton)
+from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox, QCheckBox, QSpinBox)
 
-from vbmacropad.gui.common import icon
+from vbmacropad.gui.dialogs.basic import tool_button
 
 from vbmacropad import core as c
 from vbmacropad.core import extras
@@ -31,12 +30,7 @@ class TriggerBar(QWidget):
         self.partner = QComboBox()
         self.partner.activated.connect(lambda _i: self._picked("combo", self.partner.currentData()))
         row.addWidget(self.partner, 1)
-        lay.addLayout(row)
-        row = QHBoxLayout()
-        row.addStretch()
-        self.delete_button = QPushButton(icon("edit-delete"), T("Belegung löschen"))
-        self.delete_button.setToolTip(T("Löscht die Funktion, die gerade angezeigt wird. Auf das Makropad kommt es mit "
-                                        "„Anwenden“."))
+        self.delete_button = tool_button("edit-delete", T("Belegung löschen"), "✕")    # no text, no row of its own
         self.delete_button.clicked.connect(lambda _c=False: self.delete_requested.emit())
         row.addWidget(self.delete_button)
         lay.addLayout(row)
@@ -63,8 +57,9 @@ class TriggerBar(QWidget):
         self.every.valueChanged.connect(lambda _v: self._options())
 
     def set_delete(self, text, enabled):
-        """What the button removes, in words, and whether there is anything to remove."""
-        self.delete_button.setText(text)
+        """What the button removes, in words (its tooltip), and whether there is anything to remove."""
+        self.delete_button.setToolTip(text + "\n" + T("Auf das Makropad kommt es mit „Anwenden“."))
+        self.delete_button.setAccessibleName(text)
         self.delete_button.setEnabled(enabled)
 
     def _picked(self, trigger, partner):

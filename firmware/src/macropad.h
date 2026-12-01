@@ -60,6 +60,7 @@ const u8 *mp_extra_combo(u8 layer, u8 key, int partner);
 u8 mp_extra_hold_ticks(void);
 u8 mp_extra_double_ticks(void);
 void mp_keys_release_all(void);                 /* alles loslassen, Gesten verwerfen (macropad_keys.c) */
+u8 mp_key_latched(u8 key);                      /* Taste 1..16 ist (mit Ein/Aus) eingerastet */
 
 /* ---- Lichtmodi --------------------------------------------------------- */
 enum {
@@ -93,6 +94,12 @@ enum {
     MP_FX_COUNT
 };
 #define MP_SET_FX_BASE      64
+
+/* Einrastende Tasten (Ein/Aus, MP_OPT_TOGGLE): solange eine Taste eingerastet ist, leuchtet ihre LED dauerhaft. Die
+ * Einstellungen liegen auf dem Platz des Effekts "Aus" (Nummern 64..71), der keine eigenen braucht, also ohne neues
+ * Speicherformat: MP_FX_COLOR 0 weiss, 1 gewaehlte Farbe (MP_FX_R/G/B); MP_FX_BRIGHT Prozent (0 = 100);
+ * MP_FX_REVERSE 1 = keine Anzeige. Alles 0 = weiss, volle Helligkeit, an. */
+#define MP_LATCH_FX         MP_LIGHT_OFF
 
 /* ---- syscfg-IDs (Speicherplaetze im Flash) ----------------------------- */
 #define MP_CFG_DEVTYPE      2       /* 3 Bytes */

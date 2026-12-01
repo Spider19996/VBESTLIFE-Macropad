@@ -39,7 +39,7 @@ installed in the program's *Firmware* tab, see [`firmware/README.md`](firmware/R
 |---|---|
 | 3 layers, key combinations, sequences, text, media, mouse | Up to 9 layers, layer functions, assignable layer key |
 | 6 lighting effects, a colour per key | More effects with settings, preview, layer LEDs, start animation, LEDs off after a pause |
-| Profiles, library, backups, undo, key test | Hold, double click, two keys together, repeat, on/off, long macros |
+| Profiles, library, backups, undo, key test | Hold, double click, two keys together, repeat, on/off (the key lights up while it is on), long macros |
 | KDE audio and start functions, Home Assistant | Switching layers from the PC or on events, live LEDs from the PC |
 
 ## What it can do

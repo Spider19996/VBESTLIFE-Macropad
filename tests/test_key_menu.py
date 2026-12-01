@@ -108,18 +108,19 @@ class DeleteButton(RightClick):
         window = self.window()
         window.pad.buttons[3].click()
         bar = window.trigger_bar
-        self.assertEqual(bar.delete_button.text(), "Delete assignment")
+        self.assertEqual(bar.delete_button.toolTip().split("\n")[0], "Delete assignment")
+        self.assertIn(bar.delete_button.text(), ("", "✕"))                    # a symbol only (the character without icon theme)
         self.assertTrue(bar.delete_button.isEnabled())                      # key 3 has a normal function
         window.choose_trigger("hold", 0)
-        self.assertEqual(bar.delete_button.text(), "Delete holding")
+        self.assertEqual(bar.delete_button.toolTip().split("\n")[0], "Delete holding")
         window.choose_trigger("double", 0)
-        self.assertEqual(bar.delete_button.text(), "Delete Double click")
+        self.assertEqual(bar.delete_button.toolTip().split("\n")[0], "Delete Double click")
         self.assertFalse(bar.delete_button.isEnabled())                     # nothing there: nothing to delete
         window.choose_trigger("combo", 0)
-        self.assertEqual(bar.delete_button.text(), "Delete combination")
+        self.assertEqual(bar.delete_button.toolTip().split("\n")[0], "Delete combination")
         self.assertFalse(bar.delete_button.isEnabled())                     # no second key chosen yet
         window.choose_trigger("combo", 4)
-        self.assertEqual(bar.delete_button.text(), "Delete combination with " + self.c.key_label(4))
+        self.assertEqual(bar.delete_button.toolTip().split("\n")[0], "Delete combination with " + self.c.key_label(4))
         self.assertTrue(bar.delete_button.isEnabled())
 
     def test_clicking_deletes_only_what_is_shown(self):

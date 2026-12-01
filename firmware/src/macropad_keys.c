@@ -271,6 +271,12 @@ static struct run {
     const u8 *more;
 } run[MP_BTN_KEY];
 
+/* Fuer die Beleuchtung: ist die Belegung dieser Taste eingerastet (Ein/Aus, erster Druck gilt noch)? */
+u8 mp_key_latched(u8 key)
+{
+    return key >= 1 && key <= MP_BTN_KEY && run[key - 1].on && run[key - 1].latched;
+}
+
 static void run_end(u8 key)
 {
     struct run *a = &run[key - 1];

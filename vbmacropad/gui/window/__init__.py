@@ -71,6 +71,7 @@ class Window(KeysTab, BackupTab, SettingsInfo, ProfileTab, KdeMqtt, History, Pro
         self.key = 1
         self.seen_windows = []
         self.worker = None
+        self.firmware_build = 0                 # internal build number of the custom firmware, 0 = unknown or none
         self.firmware_busy = False              # the firmware tab is running a script
         self.quit_when_done = False             # a signal came while it ran: quit afterwards
         self.events = None
@@ -109,6 +110,12 @@ class Window(KeysTab, BackupTab, SettingsInfo, ProfileTab, KdeMqtt, History, Pro
         self.anim_button.clicked.connect(self.open_anim_dialog)
         self.light_tab.device_row.addWidget(self.anim_button)
         self.anim_button.setEnabled(False)
+        self.latch_dialog = None
+        self.latch_button = QPushButton(icon("object-locked"), T("Einrastende Tasten …"))
+        self.latch_button.setToolTip(T("Wie Tasten mit „Ein/Aus“ leuchten, solange sie eingeschaltet sind."))
+        self.latch_button.clicked.connect(self.open_latch_dialog)
+        self.light_tab.device_row.addWidget(self.latch_button)
+        self.latch_button.setEnabled(False)
         self.live = macropad_live.LiveController(self, load_settings, save_setting)
         self.light_dialog = None
         self.light_button = QPushButton(icon("preferences-desktop-display"), T("Anzeige und Live-Licht …"))

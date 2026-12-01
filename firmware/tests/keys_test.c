@@ -232,6 +232,22 @@ int main(void)
         failures += stuck;
     }
 
+    /* for the lighting: a key with on/off is latched after the first press and free after the second */
+    {
+        reset(); extra(1, 1, MP_X_OPTIONS, 10, 0, MP_OPT_TOGGLE, 0, NULL); load();
+        int ok = !mp_key_latched(1);
+        press(1); release(1); ticks(5);
+        ok &= mp_key_latched(1) == 1;
+        ok &= !mp_key_latched(2) && !mp_key_latched(0) && !mp_key_latched(MP_BTN_KEY + 1);   /* others and nonsense */
+        press(2); ok &= !mp_key_latched(2); release(2); ticks(5);              /* a plain key is never latched */
+        ok &= mp_key_latched(1) == 1;                                           /* and does not free key 1 */
+        press(1); release(1); ticks(5);
+        ok &= !mp_key_latched(1);
+        printf(ok ? "ok   a key with on/off is latched until the second press\n"
+                  : "FAIL a key with on/off is latched until the second press\n");
+        failures += !ok;
+    }
+
     printf("%d failure(s)\n", failures);
     return failures != 0;
 }

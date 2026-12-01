@@ -6,7 +6,7 @@ from vbmacropad.gui.dialogs import live as macropad_live
 from vbmacropad.desktop import watch as macropad_watch
 from vbmacropad.i18n import T
 from vbmacropad.log import log
-from vbmacropad.gui.dialogs.effects import AnimDialog, FxDialog
+from vbmacropad.gui.dialogs.effects import AnimDialog, FxDialog, LatchDialog
 from vbmacropad.device import macropad as hw
 from vbmacropad.storage import layer_names
 
@@ -97,6 +97,7 @@ class DeviceExtras:
         self.light_tab.test_button.setEnabled(bool(custom))
         self.light_tab.fx_button.setEnabled(bool(custom))
         self.anim_button.setEnabled(bool(custom))
+        self.latch_button.setEnabled(bool(custom) and self.firmware_build >= c.LATCH_MIN_BUILD)
         if original:                                        # (e.g. right after flashing back)
             self.active_layer, self.layer_supported, self.last_active = None, False, None
             self.active_timer.stop()
@@ -127,9 +128,11 @@ class DeviceExtras:
 
     def check_live(self):
         """Ask the macropad which firmware it runs."""
-        custom = self.with_macropad(lambda p: (p.query(), p.build_number() is not None)[1])
-        if custom is None:
+        build = self.with_macropad(lambda p: (p.query(), p.build_number() or 0)[1])
+        if build is None:
             return                                          # no answer: keep what is known
+        custom = build > 0
+        self.firmware_build = build
         self.apply_firmware(custom)
         self.light_button.setEnabled(custom)
         self.light_tab.enable_idle(custom)
@@ -139,6 +142,11 @@ class DeviceExtras:
     def open_light_dialog(self):
         self.light_dialog = macropad_live.LightSettingsDialog(self, self.live)
         self.light_dialog.show()
+
+    def open_latch_dialog(self):
+        self.latch_dialog = LatchDialog(self)
+        self.latch_dialog.show()
+        self.latch_dialog.preview()
 
     def open_anim_dialog(self):
         self.anim_dialog = AnimDialog(self)

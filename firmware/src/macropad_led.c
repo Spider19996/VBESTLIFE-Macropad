@@ -529,6 +529,23 @@ static void ind_kick(void *priv)
     ind_started = 1;
 }
 
+/* Eingerastete Tasten (Ein/Aus) leuchten dauerhaft, egal welcher Effekt laeuft; Farbe und Helligkeit sind einstellbar */
+static void latch_overlay(void)
+{
+    const u8 *f = mp_fx[MP_LATCH_FX];
+    if (f[MP_FX_REVERSE] || anim_tick) {
+        return;
+    }
+    int level = f[MP_FX_BRIGHT] && f[MP_FX_BRIGHT] < 100 ? f[MP_FX_BRIGHT] : 100;
+    int own = f[MP_FX_COLOR] == 1;
+    for (int i = 0; i < MP_LEDS; i++) {
+        if (mp_key_latched(i + 1)) {
+            out_set(i, (own ? f[MP_FX_R] : 255) * level / 100, (own ? f[MP_FX_G] : 255) * level / 100,
+                    (own ? f[MP_FX_B] : 255) * level / 100);
+        }
+    }
+}
+
 /* Endbild zusammensetzen: Effekt oder Ebenenanzeige, Ruhezustand, Helligkeit, darueber die Farben vom PC */
 static void led_flush(void)
 {
@@ -552,6 +569,7 @@ static void led_flush(void)
             out_set(i, c[0] / div, c[1] / div, c[2] / div);
         }
     }
+    latch_overlay();
     if (dark) {
         memset(out, 0, sizeof(out));
     }

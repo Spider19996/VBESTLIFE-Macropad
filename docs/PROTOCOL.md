@@ -142,6 +142,7 @@ entry 0); lighting modes 6..13 (breathing, ripple, highlight, twinkle, comet, ra
 | 16..42 | colour of each of the 9 layers, `R G B` (firmware before build 24: 16..39, 8 layers) |
 | 43 | layer LEDs: 0 shown while the layer key is held, 1 off, 2 always (experimental: PB4 is driven high) |
 | 64..175 | per effect: 64 + mode x 8 + field (speed, size, brightness, colour mode, R, G, B, reverse); 0 = default |
+| 66..71 | keys with on/off (build 34 and newer), on the place of the effect "off", which has no settings of its own: brightness (%, 0 = 100), colour mode (0 white, 1 own colour), R, G, B, `71` = 1 for no light. Such a key lights up while it is on. All 0 = white, full brightness, on |
 
 ### System information (`03 F5`)
 

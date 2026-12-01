@@ -72,6 +72,13 @@ FX_BASE = 64
 
 FX_FIELDS = {"speed": 0, "size": 1, "bright": 2, "color": 3, "red": 4, "green": 5, "blue": 6, "reverse": 7}
 
+# keys with "on/off" light up while they are on (firmware build 34 and newer): the settings sit on the place of the
+# effect "off" (mode 0), which has none of its own: setting 64 + field. All 0 = white, full brightness, on.
+LATCH_NUMBERS = {"bright": FX_BASE + 2, "color": FX_BASE + 3, "red": FX_BASE + 4, "green": FX_BASE + 5,
+                 "blue": FX_BASE + 6, "off": FX_BASE + 7}      # color: 0 white, 1 own colour; off: 1 = no light
+LATCH_DEFAULTS = {"bright": 0, "color": 0, "red": 255, "green": 255, "blue": 255, "off": 0}
+LATCH_MIN_BUILD = 34
+
 FX_DEFAULTS = {"speed": 0, "size": 0, "bright": 0, "color": 0, "red": 255, "green": 255, "blue": 255, "reverse": 0}
 
 FX_HAS_SPEED = (3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
