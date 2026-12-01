@@ -8,4 +8,5 @@ firmware/external/
 firmware/build/
 firmware/backups/
 firmware/**/*.bin
+!firmware/vendor/**/*.bin
 firmware/src/macropad_version.h
