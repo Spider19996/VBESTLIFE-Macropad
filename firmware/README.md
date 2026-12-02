@@ -23,7 +23,7 @@ included: [`vendor/jl`](vendor/jl/README.md) by [kagaimiq](https://github.com/ka
 chip maker's [SDK](https://github.com/Jieli-Tech/fw-AC63_BT_SDK) in [`vendor/sdk`](vendor/sdk/README.md) (Apache 2.0;
 individual files have notices of their own, listed there).
 
-**To build** you also need `git`, `make` and the chip maker's toolchain, which is not part of this project (no licence
+**To build** you also need `git`, `make` and the chip maker's toolchain, which is not part of this project (no license
 that allows passing it on). One command puts it into `firmware/external/` (ignored by git) and checks the checksums:
 
 ```bash
@@ -68,10 +68,11 @@ If you use other tools for this chip: never use `burnchipkey`, it cannot be undo
 ## Files
 
 `src/` firmware, `board/` board configuration, `sdk.patch` changes to SDK files (applied to a copy), `tools/` backup and flash, `vendor/` third-party code,
-`tests/` gesture engine on the PC (`python3 firmware/tests/run.py`). Comments in the sources are German.
+`tests/` gesture engine on the PC (`python3 firmware/tests/run.py`). Comments in the sources are in
+English; the SDK-derived files in `board/` and `sdk.patch` keep their original comments.
 
-## Licence
+## License
 
-This folder is under the project [licence](../LICENSE). `sdk.patch` and `board/` derive from the SDK and stay under
+This folder is under the project [license](../LICENSE). `sdk.patch` and `board/` derive from the SDK and stay under
 the Apache License 2.0 ([copy](board/LICENSE-APACHE-2.0)). The SDK links closed libraries of the chip maker:
 check their terms before passing on built images.

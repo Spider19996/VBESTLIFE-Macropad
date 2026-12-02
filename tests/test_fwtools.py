@@ -149,7 +149,7 @@ class State(unittest.TestCase):
 
 
 class Sdk(unittest.TestCase):
-    """The SDK files in the project are complete for our patch and carry their licence."""
+    """The SDK files in the project are complete for our patch and carry their license."""
     folder = os.path.join(ROOT, "firmware", "vendor", "sdk")
 
     def test_everything_the_patch_changes_is_there(self):
@@ -158,7 +158,7 @@ class Sdk(unittest.TestCase):
         self.assertTrue(patched)
         self.assertEqual([p for p in patched if not os.path.isfile(os.path.join(self.folder, p))], [])
 
-    def test_licence_and_origin_are_with_the_files(self):
+    def test_license_and_origin_are_with_the_files(self):
         for name in ("LICENSE-APACHE-2.0", "README.md"):
             self.assertTrue(os.path.isfile(os.path.join(self.folder, name)), name)
 

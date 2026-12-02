@@ -1,11 +1,11 @@
 /*
- * Makropad: Tastenmatrix, Drehknoepfe, Ebenentaste und Ausfuehren der Belegung.
+ * Macropad: key matrix, rotary knobs, layer button and running the assignments.
  *
- * Pinbelegung dieses Geraets:
- *   Matrix-Zeilen (nacheinander auf Low): PB2, PA2, PA1, PA0, PB7, PB6
- *   Matrix-Spalten (Eingang, gedrueckt = Low): PA3, PA4, PB9, PB8
- *   Drehknoepfe: 1 = PB1/PA7, 2 = DP1/DM1, 3 = PB0/PB3
- *   Ebenentaste: PB4 (gedrueckt = High); PB5 als Ausgang High
+ * Pinout of this device:
+ *   Matrix rows (driven low one after another): PB2, PA2, PA1, PA0, PB7, PB6
+ *   Matrix columns (input, pressed = low): PA3, PA4, PB9, PB8
+ *   Rotary knobs: 1 = PB1/PA7, 2 = DP1/DM1, 3 = PB0/PB3
+ *   Layer button: PB4 (pressed = high); PB5 as output high
  */
 #include "system/includes.h"
 #include "app_config.h"
@@ -16,14 +16,14 @@
 #if CONFIG_APP_MACROPAD
 
 static const u8 rows[] = {IO_PORTB_02, IO_PORTA_02, IO_PORTA_01, IO_PORTA_00, IO_PORTB_07, IO_PORTB_06};
-/* Spalten von links nach rechts */
+/* columns from left to right */
 static const u8 cols[] = {IO_PORTB_08, IO_PORTB_09, IO_PORTA_03, IO_PORTA_04};
 #define ROWS sizeof(rows)
 #define COLS sizeof(cols)
 
-/* Tasten-ID je Matrixposition, 0 = unbelegt. Zeile 0: Knopfdruecke (Zuordnung Pin -> ID unveraendert) */
+/* key ID per matrix position, 0 = unused. Row 0: knob presses (mapping pin -> ID unchanged) */
 static const u8 keymap[ROWS][COLS] = {
-    {18, 21, 24,  0},   /* Knopfdruck oben, Mitte, unten */
+    {18, 21, 24,  0},   /* knob press top, middle, bottom */
     { 1,  2,  3, 4},
     { 5,  6,  7, 8},
     { 9, 10, 11, 12},
@@ -42,15 +42,15 @@ static const u8 knob_pins[3][2] = {
 static u8 last_scan[ROWS], stable[ROWS];
 static u8 knob_state[3];
 static s8 knob_acc[3];
-static u8 knob_release[3];              /* Taste "losgelassen" im naechsten Tick senden */
+static u8 knob_release[3];              /* send "released" for the key in the next tick */
 static u8 layer_cnt, layer_down;
-static struct mp_rec held[MP_BTN_KEY];  /* laufende Belegung: gilt auch fuers Loslassen (Ebene kann wechseln) */
-static u8 hold_key, hold_back;          /* "Ebene beim Halten": welche Taste, wohin zurueck */
-static u8 knob_read(int k);             /* Drehgeber, weiter unten (RAM-Code) */
+static struct mp_rec held[MP_BTN_KEY];  /* running assignment: also applies to the release (the layer may change) */
+static u8 hold_key, hold_back;          /* "layer while held": which key, where to go back to */
+static u8 knob_read(int k);             /* rotary encoders, further down (RAM code) */
 static void knobs_poll(void *priv);
 
-/* ---- HID-Zustand ------------------------------------------------------- */
-static u8 kb_report[8];                 /* Modifier, 0, 6 Tasten */
+/* ---- HID state --------------------------------------------------------- */
+static u8 kb_report[8];                 /* modifier, 0, 6 keys */
 
 static int is_mod(u8 v)
 {
@@ -65,15 +65,15 @@ static void kb_send(u8 mods, u8 key)
     mp_usb_send_keyboard(kb_report);
 }
 
-/* Folge mit Pausen: wird im 10-ms-Takt abgespielt. Lange Makros: nach den Eintraegen der Taste
- * folgen die eines Zusatzeintrags (more). */
+/* Sequence with pauses: played back on the 10 ms tick. Long macros: the entries of the key are
+ * followed by those of an extra entry (more). */
 static struct {
     const struct mp_rec *rec;
-    const u8 *more;                     /* Zusatzeintrag oder NULL */
+    const u8 *more;                     /* extra entry or NULL */
     u8 idx;
     u8 mods;
     u8 key_down;
-    u16 wait;                           /* Ticks bis zum naechsten Eintrag */
+    u16 wait;                           /* ticks until the next entry */
 } seq;
 
 static int seq_count(void)
@@ -108,12 +108,12 @@ static void seq_tick(void)
     if (!seq.rec) {
         return;
     }
-    if (seq.key_down) {                 /* vorige Taste loslassen */
+    if (seq.key_down) {                 /* release the previous key */
         kb_send(0, 0);
         seq.key_down = 0;
         seq.mods = 0;
         if (seq.idx >= seq_count()) {
-            seq.rec = NULL;             /* Folge fertig */
+            seq.rec = NULL;             /* sequence finished */
         }
         return;
     }
@@ -127,7 +127,7 @@ static void seq_tick(void)
     }
     u8 v = seq_entry(seq.idx)[2];
     if (is_mod(v)) {
-        seq.mods |= BIT(v - 0xF1);      /* gilt fuer die naechste Taste */
+        seq.mods |= BIT(v - 0xF1);      /* applies to the next key */
     } else if (v) {
         kb_send(seq.mods, v);
         seq.key_down = 1;
@@ -135,7 +135,7 @@ static void seq_tick(void)
     seq.idx++;
     if (seq.idx >= seq_count()) {
         if (!seq.key_down && seq.mods) {
-            kb_send(seq.mods, 0);       /* endet mit Modifier: kurz druecken */
+            kb_send(seq.mods, 0);       /* ends with a modifier: press it briefly */
             seq.key_down = 1;
         }
         return;
@@ -143,7 +143,7 @@ static void seq_tick(void)
     seq.wait = pause_ticks(seq.idx);
 }
 
-/* Kombination: alle Eintraege ausser dem letzten sind Modifier, und keine Pausen */
+/* combination: all entries except the last are modifiers, and no pauses */
 static int is_chord(const struct mp_rec *r)
 {
     for (int i = 0; i < r->count; i++) {
@@ -157,7 +157,7 @@ static int is_chord(const struct mp_rec *r)
     return 1;
 }
 
-/* naechste (step 1) oder vorige (step -1) eingeschaltete Ebene */
+/* next (step 1) or previous (step -1) enabled layer */
 static void layer_step(int step)
 {
     for (int i = 1; i <= MP_LAYERS; i++) {
@@ -189,7 +189,7 @@ static void layer_function(u8 key, const struct mp_rec *r, int pressed)
     case MP_LAYER_GOTO:
     case MP_LAYER_HOLD:
         if (target < 0 || target >= MP_LAYERS || !(mp_layer_mask & BIT(target))) {
-            break;                      /* Ziel gibt es nicht oder ist ausgeschaltet */
+            break;                      /* target does not exist or is switched off */
         }
         if (r->sub == MP_LAYER_HOLD && !hold_key) {
             hold_key = key;
@@ -200,7 +200,7 @@ static void layer_function(u8 key, const struct mp_rec *r, int pressed)
     }
 }
 
-/* Eine Belegung ausfuehren (pressed) bzw. beenden */
+/* Run an assignment (pressed) or end it */
 static void perform(u8 key, const struct mp_rec *r, const u8 *more, int pressed)
 {
     u8 mouse[4];
@@ -210,7 +210,7 @@ static void perform(u8 key, const struct mp_rec *r, const u8 *more, int pressed)
         layer_function(key, r, pressed);
         break;
     case 1:
-    case 5:                             /* Tastatur */
+    case 5:                             /* keyboard */
         if (!r->count) {
             break;
         }
@@ -233,14 +233,14 @@ static void perform(u8 key, const struct mp_rec *r, const u8 *more, int pressed)
             seq_start(r, more);
         }
         break;
-    case 2:                             /* Medien: Eintrag 0 = Low-, Eintrag 1 = High-Byte */
+    case 2:                             /* media: entry 0 = low byte, entry 1 = high byte */
         mp_usb_send_media(pressed ? (r->entry[0][2] | (r->entry[1][2] << 8)) : 0);
         break;
     case 3:
         if (r->sub == 4) {
-            break;                      /* Wischgesten: bei USB nicht umgesetzt */
+            break;                      /* swipe gestures: not implemented for USB */
         }
-        /* Maus: Eintrag 0 Modifier, 1 Tasten, 2 dx, 3 dy, 4 Rad */
+        /* mouse: entry 0 modifier, 1 buttons, 2 dx, 3 dy, 4 wheel */
         if (pressed) {
             if (is_mod(r->entry[0][2])) {
                 kb_send(BIT(r->entry[0][2] - 0xF1), 0);
@@ -261,17 +261,17 @@ static void perform(u8 key, const struct mp_rec *r, const u8 *more, int pressed)
     }
 }
 
-/* ---- laufende Belegungen: Wiederholen und Ein/Aus ---------------------- */
+/* ---- Running assignments: repeat and on/off ----------------------------- */
 static struct run {
-    u8 on;                              /* Belegung ist gedrueckt (oder eingerastet) */
+    u8 on;                              /* assignment is pressed (or latched) */
     u8 flags;                           /* MP_OPT_* */
-    u8 latched;                         /* Ein/Aus: eingerastet */
-    u8 every, wait;                     /* Wiederholen: Abstand und Rest in Takten */
-    u8 phase;                           /* Wiederholen: 1 = gerade kurz losgelassen */
+    u8 latched;                         /* on/off: latched */
+    u8 every, wait;                     /* repeat: interval and remainder in ticks */
+    u8 phase;                           /* repeat: 1 = just briefly released */
     const u8 *more;
 } run[MP_BTN_KEY];
 
-/* Fuer die Beleuchtung: ist die Belegung dieser Taste eingerastet (Ein/Aus, erster Druck gilt noch)? */
+/* For the lighting: is this key's assignment latched (on/off, first press still applies)? */
 u8 mp_key_latched(u8 key)
 {
     return key >= 1 && key <= MP_BTN_KEY && run[key - 1].on && run[key - 1].latched;
@@ -288,12 +288,12 @@ static void run_end(u8 key)
     }
 }
 
-/* Belegung `r` fuer die Taste beginnen; sie wird in held[] kopiert */
+/* Start assignment `r` for the key; it is copied into held[] */
 static void begin(u8 key, u8 layer, const struct mp_rec *r, const u8 *more, int with_options)
 {
     struct run *a = &run[key - 1];
     const u8 *o = with_options ? mp_extra_find(layer, key, MP_X_OPTIONS, -1) : NULL;
-    if (a->latched) {                   /* Ein/Aus: zweiter Druck beendet */
+    if (a->latched) {                   /* on/off: second press ends it */
         run_end(key);
         return;
     }
@@ -326,19 +326,19 @@ static void repeat_tick(void)
             continue;
         }
         if (seq.rec == &held[key - 1]) {
-            continue;                   /* Folge laeuft noch */
+            continue;                   /* sequence still running */
         }
         if (a->wait) {
             a->wait--;
             continue;
         }
-        perform(key, &held[key - 1], a->more, a->phase);    /* abwechselnd loslassen und druecken */
+        perform(key, &held[key - 1], a->more, a->phase);    /* release and press alternately */
         a->phase = !a->phase;
         a->wait = a->phase ? 1 : a->every;
     }
 }
 
-/* Zusatzeintrag als Datensatz (fuer perform) */
+/* extra entry as a record (for perform) */
 static void extra_rec(struct mp_rec *r, const u8 *x)
 {
     memset(r, 0, sizeof(*r));
@@ -366,24 +366,24 @@ static void begin_base(u8 key, u8 layer)
     begin(key, layer, base_rec(key, layer), mp_extra_find(layer, key, MP_X_MORE, -1), 1);
 }
 
-/* ---- Gesten ------------------------------------------------------------ */
+/* ---- Gestures ---------------------------------------------------------- */
 enum {
     G_IDLE,
-    G_ACTIVE,       /* eine Belegung laeuft, endet beim Loslassen */
-    G_WAIT,         /* gedrueckt, noch offen: kurz, halten, Kombination oder Drehen */
-    G_AGAIN,        /* kurz losgelassen, wartet auf den zweiten Druck */
-    G_COMBO,        /* Teil einer ausgeloesten Kombination */
-    G_SPENT,        /* schon verbraucht (gedreht, Kombination beendet) */
+    G_ACTIVE,       /* an assignment is running, ends on release */
+    G_WAIT,         /* pressed, still open: tap, hold, combination or turn */
+    G_AGAIN,        /* briefly released, waiting for the second press */
+    G_COMBO,        /* part of a triggered combination */
+    G_SPENT,        /* already used up (turned, combination ended) */
 };
-#define COMBO_TICKS 5                   /* so lange wartet eine Taste auf den Partner */
+#define COMBO_TICKS 5                   /* a key waits this long for its partner */
 
 static struct gesture {
     u8 state;
-    u8 layer;                           /* Ebene beim Druecken */
-    u8 combo_key;                       /* Taste, unter der die Kombination laeuft */
+    u8 layer;                           /* layer at the time of the press */
+    u8 combo_key;                       /* key under which the combination runs */
     u16 ticks;
 } gest[MP_BTN_KEY];
-static u8 tap_release[MP_BTN_KEY];      /* > 0: kurzer Druck, in so vielen Takten loslassen */
+static u8 tap_release[MP_BTN_KEY];      /* > 0: short press, release after this many ticks */
 
 static void tap(u8 key, u8 layer)
 {
@@ -393,7 +393,7 @@ static void tap(u8 key, u8 layer)
     }
 }
 
-/* Knopfdruck-Taste 18, 21, 24: hat der Knopf eine Belegung fuer Drehen bei gedruecktem Knopf? */
+/* knob press key 18, 21, 24: does the knob have an assignment for turning while pressed? */
 static int has_turned(u8 key, u8 layer)
 {
     if (key < 18 || key > 24 || (key - 18) % 3) {
@@ -409,7 +409,7 @@ static void gesture_press(u8 key, u8 layer)
         tap_release[key - 1] = 0;
         finish(key);
     }
-    if (g->state == G_AGAIN) {          /* zweiter Druck rechtzeitig */
+    if (g->state == G_AGAIN) {          /* second press in time */
         const u8 *x = mp_extra_find(g->layer, key, MP_X_DOUBLE, -1);
         if (x) {
             begin_extra(key, g->layer, x);
@@ -419,7 +419,7 @@ static void gesture_press(u8 key, u8 layer)
     }
     g->layer = layer;
     g->ticks = 0;
-    /* wartet der Partner einer Kombination schon? */
+    /* is the partner of a combination already waiting? */
     for (u8 other = 1; other <= MP_BTN_KEY; other++) {
         struct gesture *o = &gest[other - 1];
         if (other != key && o->state == G_WAIT && o->layer == layer && o->ticks <= COMBO_TICKS) {
@@ -436,7 +436,7 @@ static void gesture_press(u8 key, u8 layer)
         || mp_extra_find(layer, key, MP_X_DOUBLE, -1) || has_turned(key, layer)) {
         g->state = G_WAIT;
     } else {
-        begin_base(key, layer);         /* ohne Zusatzfunktion: sofort wie bisher */
+        begin_base(key, layer);         /* without an extra function: immediately, as before */
         g->state = G_ACTIVE;
     }
 }
@@ -460,7 +460,7 @@ static void gesture_release(u8 key)
         break;
     case G_COMBO: {
         u8 owner = g->combo_key;
-        finish(owner);                  /* die erste losgelassene Taste beendet die Kombination */
+        finish(owner);                  /* the first released key ends the combination */
         for (u8 other = 1; other <= MP_BTN_KEY; other++) {
             if (gest[other - 1].state == G_COMBO && gest[other - 1].combo_key == owner) {
                 gest[other - 1].state = G_SPENT;
@@ -486,7 +486,7 @@ static void gesture_tick(void)
         }
         if (g->state == G_AGAIN) {
             if (++g->ticks >= mp_extra_double_ticks()) {
-                tap(key, g->layer);     /* kein zweiter Druck: normaler kurzer Druck */
+                tap(key, g->layer);     /* no second press: normal short press */
                 g->state = G_IDLE;
             }
             continue;
@@ -504,10 +504,10 @@ static void gesture_tick(void)
                 g->state = G_ACTIVE;
             }
         } else if (has_turned(key, g->layer)) {
-            continue;                   /* entscheidet sich beim Drehen oder Loslassen */
+            continue;                   /* decided on turning or releasing */
         } else if (mp_extra_find(g->layer, key, MP_X_DOUBLE, -1)) {
             if (g->ticks >= mp_extra_double_ticks()) {
-                begin_base(key, g->layer);      /* lange gedrueckt ohne Haltefunktion: normal halten */
+                begin_base(key, g->layer);      /* held long without a hold function: hold normally */
                 g->state = G_ACTIVE;
             }
         } else if (g->ticks > COMBO_TICKS) {
@@ -518,18 +518,18 @@ static void gesture_tick(void)
 }
 
 /*
- * Reihenfolge beim schnellen Tippen: Wird eine weitere Taste gedrueckt, waehrend eine andere noch offen ist
- * (kurz, halten oder Doppelklick?), wird die offene zuerst entschieden und ausgegeben. Dafuer laufen alle
- * Tastenereignisse durch eine Warteschlange: das neue Ereignis wartet, bis die Ausgabe davor raus ist.
+ * Order when typing fast: if another key is pressed while a different one is still open
+ * (tap, hold or double click?), the open one is decided and sent first. For this all
+ * key events go through a queue: the new event waits until the output before it is out.
  */
 #define EV_LEN 32
 static struct {
     u8 key, pressed;
 } events[EV_LEN];
 static u8 ev_head, ev_tail;
-static u8 ev_wait;                      /* > 0: so viele Takte nichts aus der Warteschlange nehmen */
+static u8 ev_wait;                      /* > 0: take nothing from the queue for this many ticks */
 
-/* Haltefunktion, die fuer andere Tasten gedacht ist: Ebene oder nur Modifier (Strg, Umschalt ...) */
+/* hold function meant for other keys: layer or modifiers only (Ctrl, Shift ...) */
 static int modifies(const u8 *x)
 {
     if (x[4] == MP_KIND_LAYER) {
@@ -546,7 +546,7 @@ static int modifies(const u8 *x)
     return 1;
 }
 
-/* Vor dem Druck von `key`: offene andere Tasten entscheiden. 1 = es wurde etwas ausgegeben, `key` muss warten */
+/* Before the press of `key`: decide other open keys. 1 = something was sent, `key` has to wait */
 static int settle_others(u8 key)
 {
     int busy = 0;
@@ -556,21 +556,21 @@ static int settle_others(u8 key)
             continue;
         }
         if (tap_release[other - 1]) {
-            busy = 1;                   /* ein kurzer Druck ist noch nicht losgelassen */
+            busy = 1;                   /* a short press has not been released yet */
         } else if (o->state == G_AGAIN) {
-            tap(other, o->layer);       /* kein zweiter Klick mehr moeglich: ersten jetzt ausgeben */
+            tap(other, o->layer);       /* no second click possible any more: send the first one now */
             o->state = G_IDLE;
             busy = 1;
         } else if (o->state == G_WAIT) {
             if (has_turned(other, o->layer)
                 || (o->ticks <= COMBO_TICKS && mp_extra_combo(o->layer, key, other))) {
-                continue;               /* wartet zu Recht: Drehen bzw. Kombination mit dieser Taste */
+                continue;               /* waits rightly: turning or combination with this key */
             }
             const u8 *x = mp_extra_find(o->layer, other, MP_X_HOLD, -1);
             if (x && modifies(x)) {
-                begin_extra(other, o->layer, x);    /* Halten fuer Ebene/Modifier gilt sofort */
+                begin_extra(other, o->layer, x);    /* hold for layer/modifier applies at once */
             } else {
-                begin_base(other, o->layer);        /* sonst war es normales Tippen */
+                begin_base(other, o->layer);        /* otherwise it was normal typing */
             }
             o->state = G_ACTIVE;
             busy = 1;
@@ -589,7 +589,7 @@ static void events_tick(void)
         u8 key = events[ev_tail].key;
         if (events[ev_tail].pressed) {
             if (settle_others(key)) {
-                ev_wait = 1;            /* einen Takt Abstand, dann erneut versuchen */
+                ev_wait = 1;            /* one tick gap, then try again */
                 return;
             }
             gesture_press(key, mp_layer);
@@ -616,13 +616,13 @@ void mp_keys_release_all(void)
 
 static void key_action(u8 key, int pressed)
 {
-    mp_report_key(key, pressed);                /* vor der Wirkung: die Ebene ist noch die des Drucks */
+    mp_report_key(key, pressed);                /* before the effect: the layer is still that of the press */
     mp_led_activity();
     if (pressed && key <= MP_LEDS) {
         mp_led_key_pressed(key);
     }
     u8 next = (ev_head + 1) % EV_LEN;
-    if (next == ev_tail) {              /* voll (praktisch nie): alles loslassen statt haengen zu bleiben */
+    if (next == ev_tail) {              /* full (practically never): release everything instead of getting stuck */
         mp_keys_release_all();
         return;
     }
@@ -630,11 +630,11 @@ static void key_action(u8 key, int pressed)
     events[ev_head].pressed = pressed;
     ev_head = next;
     if (!ev_wait) {
-        events_tick();                  /* ohne Wartezeit sofort */
+        events_tick();                  /* immediately, without waiting */
     }
 }
 
-/* Ein Drehschritt (Beginn). Gedrueckter Knopf mit eigener Belegung hat Vorrang. */
+/* One turn step (start). A pressed knob with its own assignment takes precedence. */
 static void turn(u8 key, int pressed)
 {
     int knob = (key - 17) / 3;
@@ -645,8 +645,8 @@ static void turn(u8 key, int pressed)
         if (x) {
             mp_report_key(key, pressed);
             mp_led_activity();
-            g->state = G_SPENT;         /* der Knopfdruck selbst loest nichts mehr aus */
-            gest[key - 1].state = G_ACTIVE;     /* damit das Loslassen die Funktion beendet */
+            g->state = G_SPENT;         /* the knob press itself no longer triggers anything */
+            gest[key - 1].state = G_ACTIVE;     /* so that the release ends the function */
             begin_extra(key, g->layer, x);
             return;
         }
@@ -654,7 +654,7 @@ static void turn(u8 key, int pressed)
     key_action(key, pressed);
 }
 
-/* ---- Eingaenge --------------------------------------------------------- */
+/* ---- Inputs ------------------------------------------------------------ */
 static void pin_input_pullup(u32 pin)
 {
     gpio_set_die(pin, 1);
@@ -674,7 +674,7 @@ void mp_keys_init(void)
     for (int i = 0; i < COLS; i++) {
         pin_input_pullup(cols[i]);
     }
-    usb1_iomode(1);                     /* DP1/DM1 als GPIO (Knopf 2) */
+    usb1_iomode(1);                     /* DP1/DM1 as GPIO (knob 2) */
     for (int k = 0; k < 3; k++) {
         pin_input_pullup(knob_pins[k][0]);
         pin_input_pullup(knob_pins[k][1]);
@@ -682,22 +682,22 @@ void mp_keys_init(void)
     for (int k = 0; k < 3; k++) {
         knob_state[k] = knob_read(k);
     }
-    /* PB5 (siebte, unbestueckte Matrix-Zeile) fest als Ausgang High statt offen */
+    /* PB5 (seventh, unpopulated matrix row) fixed as output high instead of floating */
     gpio_set_pull_up(ROW7_PIN, 0);
     gpio_set_pull_down(ROW7_PIN, 0);
     gpio_direction_output(ROW7_PIN, 1);
     gpio_set_die(LAYER_PIN, 1);
     gpio_set_direction(LAYER_PIN, 1);
     gpio_set_pull_up(LAYER_PIN, 0);
-    gpio_set_pull_down(LAYER_PIN, 1);   /* Eingang mit Pull-down */
-    usr_timer_add(NULL, knobs_poll, 2, 1);   /* Drehgeber alle 2 ms */
+    gpio_set_pull_down(LAYER_PIN, 1);   /* input with pull-down */
+    usr_timer_add(NULL, knobs_poll, 2, 1);   /* rotary encoders every 2 ms */
 }
 
 static u8 scan_row(int r)
 {
     u8 v = 0;
     gpio_set_output_value(rows[r], 0);
-    for (volatile int d = 0; d < 20; d++);      /* Pegel einschwingen lassen */
+    for (volatile int d = 0; d < 20; d++);      /* let the levels settle */
     for (int c = 0; c < COLS; c++) {
         if (!gpio_read(cols[c])) {
             v |= BIT(c);
@@ -711,7 +711,7 @@ static void matrix_tick(void)
 {
     for (int r = 0; r < ROWS; r++) {
         u8 v = scan_row(r);
-        if (v != last_scan[r]) {        /* Entprellung: zweimal gleich */
+        if (v != last_scan[r]) {        /* debouncing: the same twice */
             last_scan[r] = v;
             continue;
         }
@@ -726,14 +726,14 @@ static void matrix_tick(void)
 }
 
 /*
- * Drehgeber: Zustand AB, Ruhe = 11 (Pull-up). Ein Schritt zaehlt beim Rueckkehren in die Ruhe.
- * Abfrage alle 2 ms im Interrupt (usr_timer), damit bei schnellem Drehen keine Schritte verloren gehen
- * (mit 10 ms ging am Geraet ein Schritt verloren). Im RAM und nur mit Registerzugriffen, damit es auch
- * waehrend eines Flash-Schreibvorgangs laufen kann. Gesendet wird im 10-ms-Takt (knobs_tick).
+ * Rotary encoder: state AB, rest = 11 (pull-up). A step counts when it returns to rest.
+ * Polled every 2 ms in the interrupt (usr_timer), so that no steps are lost when turning fast
+ * (with 10 ms the device lost a step). In RAM and with register access only, so that it can also run
+ * during a flash write. Sending happens on the 10 ms tick (knobs_tick).
  */
-static s8 quad[16] = {                  /* nicht const: liegt so im RAM */ 
+static s8 quad[16] = {                  /* not const: so it lives in RAM */ 
     0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0};
-static volatile u8 knob_steps[3][2];    /* gezaehlte Schritte: [Knopf][0 = links, 1 = rechts] */
+static volatile u8 knob_steps[3][2];    /* counted steps: [knob][0 = left, 1 = right] */
 
 AT_VOLATILE_RAM_CODE
 static u8 knob_read(int k)
@@ -741,7 +741,7 @@ static u8 knob_read(int k)
     u32 pa = JL_PORTA->IN, pb = JL_PORTB->IN, u1 = JL_USB1->CON0;
     switch (k) {
     case 0:  return (((pb >> 1) & 1) << 1) | ((pa >> 7) & 1);    /* PB1, PA7 */
-    case 1:  return (((u1 >> 17) & 1) << 1) | ((u1 >> 16) & 1); /* DP1, DM1 (wie usb_read) */
+    case 1:  return (((u1 >> 17) & 1) << 1) | ((u1 >> 16) & 1); /* DP1, DM1 (like usb_read) */
     default: return ((pb & 1) << 1) | ((pb >> 3) & 1);           /* PB0, PB3 */
     }
 }
@@ -767,8 +767,8 @@ static void knobs_poll(void *priv)
     }
 }
 
-static u16 knob_quiet[3];                /* Takte seit dem letzten Schritt */
-static u8 knob_queue[3][2];             /* noch auszufuehrende Schritte, nach Beschleunigung */
+static u16 knob_quiet[3];                /* ticks since the last step */
+static u8 knob_queue[3][2];             /* steps still to run, after acceleration */
 
 static void knobs_tick(void)
 {
@@ -785,13 +785,13 @@ static void knobs_tick(void)
                 continue;
             }
             knob_steps[k][dir] -= n;
-            /* schnell gedreht (Schritte kuerzer als 80 ms nacheinander): vervielfachen */
+            /* turned fast (steps less than 80 ms apart): multiply */
             unsigned add = n * (knob_quiet[k] < 8 ? factor[opt >> 3] : 1);
             knob_queue[k][dir] = knob_queue[k][dir] + add > 60 ? 60 : knob_queue[k][dir] + add;
-            knob_queue[k][!dir] = 0;    /* Richtungswechsel: alten Rest verwerfen */
+            knob_queue[k][!dir] = 0;    /* change of direction: drop the old remainder */
             knob_quiet[k] = 0;
         }
-        if (knob_release[k]) {          /* voriger Schritt: "losgelassen" senden */
+        if (knob_release[k]) {          /* previous step: send "released" */
             turn(knob_release[k], 0);
             knob_release[k] = 0;
             continue;
@@ -799,7 +799,7 @@ static void knobs_tick(void)
         for (int dir = 0; dir < 2; dir++) {
             if (knob_queue[k][dir]) {
                 knob_queue[k][dir]--;
-                u8 key = dir ? 19 + 3 * k : 17 + 3 * k;   /* links = 17+3k, rechts = 19+3k */
+                u8 key = dir ? 19 + 3 * k : 17 + 3 * k;   /* left = 17+3k, right = 19+3k */
                 turn(key, 1);
                 knob_release[k] = key;
                 break;
@@ -808,11 +808,11 @@ static void knobs_tick(void)
     }
 }
 
-/* Ebene wechseln (Taste oder USB) und dem Rechner melden */
+/* change the layer (key or USB) and report it to the computer */
 void mp_set_layer(u8 layer)
 {
     if (layer >= MP_LAYERS || !(mp_layer_mask & BIT(layer))) {
-        mp_report_layer();              /* ausgeschaltet: bleibt, Stand melden */
+        mp_report_layer();              /* switched off: stays, report the state */
         return;
     }
     mp_layer = layer;
@@ -823,9 +823,9 @@ void mp_set_layer(u8 layer)
 }
 
 /*
- * Ebenentaste PB4 (gedrueckt = High). Normal: Eingang mit Pull-down. Ebenen-LEDs "dauerhaft" (experimentell): PB4 liegt als
- * Ausgang auf High und versorgt die LEDs auch ohne Druck; zum Lesen kurz Eingang ohne Pulls und PB5 auf Low - ist die
- * Taste gedrueckt, zieht PB5 den Strang herunter, sonst haelt er seine Ladung.
+ * Layer button PB4 (pressed = high). Normal: input with pull-down. Layer LEDs "always on" (experimental): PB4 is an
+ * output driven high and powers the LEDs even without a press; to read it, briefly input without pulls and PB5 low - if
+ * the button is pressed, PB5 pulls the line down, otherwise it keeps its charge.
  */
 static u8 layer_powered;
 
@@ -834,7 +834,7 @@ static int layer_pressed(void)
     int powered = mp_settings[MP_SET_INDICATOR] == 2;
     if (powered != layer_powered) {
         layer_powered = powered;
-        gpio_set_hd(LAYER_PIN, powered);        /* starker Treiber: die LEDs ziehen Strom aus dem Pin */
+        gpio_set_hd(LAYER_PIN, powered);        /* strong driver: the LEDs draw current from the pin */
         gpio_set_hd0(LAYER_PIN, powered);
         if (!powered) {
             gpio_set_direction(LAYER_PIN, 1);
@@ -855,7 +855,7 @@ static int layer_pressed(void)
     return pressed;
 }
 
-/* Ebenentaste: eine Taste wie jede andere (ID 26), 2 Takte = 20 ms entprellt */
+/* layer button: a key like any other (ID 26), debounced over 2 ticks = 20 ms */
 static void layer_tick(void)
 {
     int pressed = layer_pressed();

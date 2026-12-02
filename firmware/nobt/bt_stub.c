@@ -1,22 +1,22 @@
-/* Platzhalter fuer den Bluetooth-Teil des SDK (die Bluetooth-Bibliotheken werden nicht gelinkt, siehe sdk.patch).
+/* Stand-ins for the Bluetooth part of the SDK (the Bluetooth libraries are not linked, see sdk.patch).
  *
- * Die Firmware nutzt kein Bluetooth. Ohne die Bibliotheken fehlen dem Linker diese Funktionen. Aufrufer:
- *   - bt_max_pwr_set, lp_winsize_init: apps/hid/modules/user_cfg.c beim Start (Sendeleistung, Energiesparfenster
- *     des Funks; ohne Funk ohne Wirkung)
+ * The firmware does not use Bluetooth. Without the libraries the linker misses these functions. Callers:
+ *   - bt_max_pwr_set, lp_winsize_init: apps/hid/modules/user_cfg.c at start (transmit power, power saving window
+ *     of the radio; no effect without the radio)
  *   - bt_updata_*, *_update_handle, lmp_update_*, reg_revic_buf_addr, btctrler_testbox_update_msg_handle_register:
- *     der Update-Teil der geschlossenen Bibliothek update.a, der ein Update ueber Bluetooth entgegennimmt
- *   - check_update_param_len: nur in update.c, nur mit Debug und Bluetooth eingeschaltet
- *   - get_random_number, sdp_pnp_service_data: Bluetooth-Adresse und Dienstverzeichnis
- * Die Firmware baut mit und ohne diese Dateien ein Programm, das sich nur um diese Teile unterscheidet; sie
- * laeuft auf dem Geraet. Ein Aufruf aus anderem Code wuerde ohne Fehlermeldung ins Leere laufen: wer solchen
- * Code ergaenzt, muss hier eine richtige Funktion einsetzen.
+ *     the update part of the closed library update.a, which receives an update over Bluetooth
+ *   - check_update_param_len: only in update.c, only with debug and Bluetooth switched on
+ *   - get_random_number, sdp_pnp_service_data: Bluetooth address and service directory
+ * The firmware builds with and without these files into a program that differs only in these parts; it
+ * runs on the device. A call from other code would silently do nothing: whoever adds such
+ * code has to put a real function here.
  */
-extern volatile unsigned long jiffies;                  /* Systemzaehler des SDK */
+extern volatile unsigned long jiffies;                  /* system counter of the SDK */
 
 void bt_max_pwr_set(unsigned char a, unsigned char b, unsigned char c, unsigned char d) { (void)a; (void)b; (void)c; (void)d; }
 void lp_winsize_init(void *lp) { (void)lp; }
 
-/* nicht zufaellig im kryptografischen Sinn, aber nie dieselbe Folge: Zaehlerstand und ein xorshift */
+/* not random in the cryptographic sense, but never the same sequence: counter value and an xorshift */
 int get_random_number(unsigned char *buf, int len)
 {
     static unsigned int state = 0x2545F491u;

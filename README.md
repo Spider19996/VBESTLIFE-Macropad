@@ -77,9 +77,15 @@ Tests: `python3 -m unittest discover tests` and `python3 scripts/check_i18n.py`.
 
 ## Third-party code
 
-Parts of the firmware tooling and of the chip maker's SDK are included with their own licences, see
+Parts of the firmware tooling and of the chip maker's SDK are included with their own licenses, see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License
 
-GNU General Public License version 3 or later, see [LICENSE](LICENSE).
+Copyright (C) 2026 Robin Zimmermann
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
+version. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the [LICENSE](LICENSE) file for the
+full text.

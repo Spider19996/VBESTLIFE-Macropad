@@ -1,7 +1,7 @@
 /*
- * USB fuer die Makropad-Firmware.
- * Schnittstelle 1 (Tastatur, Maus, Medien): uebernommen aus examples/standard_keyboard/usb_hid_devices.c.
- * Schnittstelle 0 (Konfigurationskanal, Report 3): common/device/usb/device/custom_hid.c.
+ * USB for the macropad firmware.
+ * Interface 1 (keyboard, mouse, media): taken from examples/standard_keyboard/usb_hid_devices.c.
+ * Interface 0 (configuration channel, report 3): common/device/usb/device/custom_hid.c.
  */
 
 #include "os/os_api.h"
@@ -221,7 +221,7 @@ static u32 hid_itf_hander(struct usb_device_t *usb_device, struct usb_ctrlreques
             } else if (usb_device->bDeviceStates == USB_ADDRESS) {
                 usb_set_setup_phase(usb_device, USB_EP0_SET_STALL);
             } else if (usb_device->bDeviceStates == USB_CONFIGURED) {
-                //只有一个interface 没有Alternate
+                //only one interface, no alternate setting
                 usb_set_setup_phase(usb_device, USB_EP0_SET_STALL);
             }
             break;
@@ -299,50 +299,50 @@ u32 hid_send_data(const void *p, u32 len)
 }
 
 /* ======================================================================== */
-/*  Makropad-Teil                                                           */
+/*  Macropad part                                                           */
 /* ======================================================================== */
 #include "usb/device/custom_hid.h"
 #include "macropad.h"
 
-/* Report-Deskriptor der Tastatur-Schnittstelle (eigene Fassung nach HID-Spezifikation; nur die Berichtsformate
- * sind festgelegt): Report 1 Tastatur (Modifier, reserviert, 6 Tasten; 5 LED-Bits aus), Report 2 Maus
- * (3 Tasten, X, Y, Rad), Report 5 Medien (ein 16-Bit-Consumer-Code). */
+/* Report descriptor of the keyboard interface (own version following the HID specification; only the report formats
+ * are fixed): report 1 keyboard (modifiers, reserved, 6 keys; 5 LED bits out), report 2 mouse
+ * (3 buttons, X, Y, wheel), report 5 media (one 16-bit consumer code). */
 #define HI(t, v)        (t), (v)
 static const u8 mp_kb_report_map[] = {
-    /* Tastatur */
+    /* keyboard */
     HI(0x05, 0x01), HI(0x09, 0x06), HI(0xa1, 0x01), HI(0x85, 0x01),
     HI(0x05, 0x07), HI(0x15, 0x00), HI(0x25, 0x01), HI(0x75, 0x01), HI(0x95, 0x08),
-    HI(0x19, 0xe0), HI(0x29, 0xe7), HI(0x81, 0x02),                    /* 8 Modifier-Bits */
-    HI(0x75, 0x08), HI(0x95, 0x01), HI(0x81, 0x03),                    /* reserviertes Byte */
+    HI(0x19, 0xe0), HI(0x29, 0xe7), HI(0x81, 0x02),                    /* 8 modifier bits */
+    HI(0x75, 0x08), HI(0x95, 0x01), HI(0x81, 0x03),                    /* reserved byte */
     HI(0x05, 0x08), HI(0x75, 0x01), HI(0x95, 0x05),
     HI(0x19, 0x01), HI(0x29, 0x05), HI(0x91, 0x02),                    /* LEDs Num..Kana */
-    HI(0x75, 0x03), HI(0x95, 0x01), HI(0x91, 0x03),                    /* Auffuellen */
+    HI(0x75, 0x03), HI(0x95, 0x01), HI(0x91, 0x03),                    /* padding */
     HI(0x05, 0x07), HI(0x75, 0x08), HI(0x95, 0x06), HI(0x15, 0x00), 0x26, 0xff, 0x00,
-    HI(0x19, 0x00), 0x2a, 0xff, 0x00, HI(0x81, 0x00),                  /* 6 Tastencodes */
+    HI(0x19, 0x00), 0x2a, 0xff, 0x00, HI(0x81, 0x00),                  /* 6 key codes */
     0xc0,
-    /* Maus */
+    /* mouse */
     HI(0x05, 0x01), HI(0x09, 0x02), HI(0xa1, 0x01), HI(0x85, 0x02), HI(0x09, 0x01), HI(0xa1, 0x00),
     HI(0x05, 0x09), HI(0x15, 0x00), HI(0x25, 0x01), HI(0x75, 0x01), HI(0x95, 0x03),
-    HI(0x19, 0x01), HI(0x29, 0x03), HI(0x81, 0x02),                    /* 3 Tasten */
-    HI(0x75, 0x05), HI(0x95, 0x01), HI(0x81, 0x03),                    /* Auffuellen */
+    HI(0x19, 0x01), HI(0x29, 0x03), HI(0x81, 0x02),                    /* 3 buttons */
+    HI(0x75, 0x05), HI(0x95, 0x01), HI(0x81, 0x03),                    /* padding */
     HI(0x05, 0x01), HI(0x15, 0x81), HI(0x25, 0x7f), HI(0x75, 0x08), HI(0x95, 0x03),
-    HI(0x09, 0x30), HI(0x09, 0x31), HI(0x09, 0x38), HI(0x81, 0x06),    /* X, Y, Rad relativ */
+    HI(0x09, 0x30), HI(0x09, 0x31), HI(0x09, 0x38), HI(0x81, 0x06),    /* X, Y, wheel relative */
     0xc0, 0xc0,
-    /* Medien */
+    /* media */
     HI(0x05, 0x0c), HI(0x09, 0x01), HI(0xa1, 0x01), HI(0x85, 0x05),
     HI(0x15, 0x00), 0x26, 0xff, 0x03, HI(0x75, 0x10), HI(0x95, 0x01),
     HI(0x19, 0x00), 0x2a, 0xff, 0x03, HI(0x81, 0x00),
     0xc0,
 };
 
-/* Konfigurationskanal: 65 Byte (Report-ID + 64) kommen als 64 + 1 Byte an. */
+/* configuration channel: 65 bytes (report ID + 64) arrive as 64 + 1 bytes. */
 static u8 mp_rx_buf[65];
 static u8 mp_rx_len;
 
 static void mp_custom_hid_rx(void *priv, u8 *buf, u32 len)
 {
     if (mp_rx_len == 0 && (len == 0 || buf[0] != 0x03)) {
-        return;                         /* kein Anfang eines Report-3-Pakets */
+        return;                         /* not the start of a report 3 packet */
     }
     if (mp_rx_len + len > sizeof(mp_rx_buf)) {
         len = sizeof(mp_rx_buf) - mp_rx_len;
@@ -386,7 +386,7 @@ int mp_usb_send_media(u16 usage)
 
 int mp_usb_send_config(const u8 *report65)
 {
-    /* Endpunkt fasst 64 Byte: in zwei Paketen senden (64 + 1). Am Geraet pruefen! */
+    /* the endpoint holds 64 bytes: send in two packets (64 + 1). Check on the device! */
     if (!custom_hid_get_ready(0)) {
         return 0;
     }

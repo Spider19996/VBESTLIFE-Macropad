@@ -1,6 +1,6 @@
 /*
- * Makropad: Anwendung. Startet USB, Tasten und LEDs und ruft alle 10 ms die Module auf.
- * Aufbau wie examples/idle/app_idle.c.
+ * Macropad: application. Starts USB, keys and LEDs and calls the modules every 10 ms.
+ * Structure like examples/idle/app_idle.c.
  */
 #include "system/app_core.h"
 #include "system/includes.h"
@@ -32,7 +32,7 @@ static void mp_app_start(void)
     sys_timer_add(NULL, mp_tick, 10);
 }
 
-/* nie in den Stromsparmodus: die Matrix muss staendig abgetastet werden */
+/* never enter power saving: the matrix has to be scanned all the time */
 static u8 mp_idle_query(void)
 {
     return 0;

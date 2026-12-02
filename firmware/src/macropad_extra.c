@@ -1,14 +1,14 @@
 /*
- * Makropad: Zusatzspeicher fuer Funktionen, die nicht in den festen Tastendatensatz passen.
+ * Macropad: extra storage for functions that do not fit into the fixed key record.
  *
- * Ein Block aus Eintraegen verschiedener Laenge, vom PC als Ganzes geschrieben (03 F4):
- *   Kopf (8 Bytes): 4D 01 haltezeit(10 ms) doppelklickzeit(10 ms) laenge_lo laenge_hi pruefsumme 00
- *   Eintrag:        ebene(1..8) taste(1..26) ausloeser arg kind sub count count x (pause_hi pause_lo wert)
- * Die Laenge zaehlt den Kopf mit, die Pruefsumme ist die Summe aller Bytes ab Byte 8.
+ * One block of entries of different lengths, written by the PC as a whole (03 F4):
+ *   header (8 bytes): 4D 01 hold_time(10 ms) double_click_time(10 ms) length_lo length_hi checksum 00
+ *   entry:            layer(1..9) key(1..26) trigger arg kind sub count count x (pause_hi pause_lo value)
+ * The length includes the header, the checksum is the sum of all bytes from byte 8 on.
  *
- *   03 F4 00 off_hi off_lo          lesen  -> 03 F4 00 off_hi off_lo n daten
- *   03 F4 01 off_hi off_lo n daten  in den Zwischenspeicher schreiben (ohne Antwort)
- *   03 F4 02                        pruefen, uebernehmen, speichern -> 03 F4 02 gueltig kap_lo kap_hi
+ *   03 F4 00 off_hi off_lo          read   -> 03 F4 00 off_hi off_lo n data
+ *   03 F4 01 off_hi off_lo n data   write into the staging buffer (no answer)
+ *   03 F4 02                        check, take over, save -> 03 F4 02 valid cap_lo cap_hi
  */
 #include "system/includes.h"
 #include "app_config.h"
@@ -34,7 +34,7 @@ static int pool_valid(const u8 *p)
         return 0;
     }
     int i = 8;
-    while (i < len) {                   /* jeder Eintrag muss ganz drin liegen */
+    while (i < len) {                   /* every entry has to lie completely inside */
         if (i + 7 > len || p[i] < 1 || p[i] > MP_LAYERS || p[i + 1] < 1 || p[i + 1] > MP_BTN_KEY
             || p[i + 6] > MP_MAX_MORE || i + 7 + 3 * p[i + 6] > len) {
             return 0;
@@ -72,7 +72,7 @@ static int pool_save(void)
     for (int i = 0; i < MP_POOL_PARTS; i++) {
         const u8 *part = pool + i * MP_POOL_PART;
         if (syscfg_read(pool_ids[i], check, MP_POOL_PART) == MP_POOL_PART && !memcmp(check, part, MP_POOL_PART)) {
-            continue;                   /* unveraendert: Flash schonen */
+            continue;                   /* unchanged: spare the flash */
         }
         ok &= mp_cfg_write(pool_ids[i], (void *)part, MP_POOL_PART) == MP_POOL_PART
               && syscfg_read(pool_ids[i], check, MP_POOL_PART) == MP_POOL_PART
@@ -89,7 +89,7 @@ void mp_extra_reset(void)
     pool_save();
 }
 
-/* aus dem USB-Interrupt: nur in den Zwischenspeicher */
+/* from the USB interrupt: only into the staging buffer */
 void mp_extra_stage(const u8 *r)
 {
     int off = (r[3] << 8) | r[4], n = r[5];
@@ -104,7 +104,7 @@ int mp_extra_commit(void)
         memcpy(stage, pool, sizeof(stage));
         return 0;
     }
-    mp_keys_release_all();              /* nichts darf auf alte Eintraege zeigen oder gedrueckt bleiben */
+    mp_keys_release_all();              /* nothing may point to old entries or stay pressed */
     int len = stage[4] | (stage[5] << 8);
     memset(stage + len, 0, sizeof(stage) - len);
     memcpy(pool, stage, sizeof(pool));
@@ -119,7 +119,7 @@ int mp_extra_read(int off, u8 *out, int max)
     return n;
 }
 
-/* arg < 0: beliebig */
+/* arg < 0: any */
 const u8 *mp_extra_find(u8 layer, u8 key, u8 trigger, int arg)
 {
     int len = pool[4] | (pool[5] << 8);
@@ -132,8 +132,8 @@ const u8 *mp_extra_find(u8 layer, u8 key, u8 trigger, int arg)
     return NULL;
 }
 
-/* Kombination, an der `key` beteiligt ist und deren Partner in `down` (Bit je Taste) gedrueckt ist;
- * partner = -1: irgendeine Kombination mit dieser Taste */
+/* Combination that involves `key` and whose partner is pressed in `down` (one bit per key);
+ * partner = -1: any combination with this key */
 const u8 *mp_extra_combo(u8 layer, u8 key, int partner)
 {
     int len = pool[4] | (pool[5] << 8);

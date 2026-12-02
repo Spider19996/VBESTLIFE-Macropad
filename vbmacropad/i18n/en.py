@@ -303,7 +303,7 @@ EN = {
     'Kein Absturzbericht vorhanden.': 'There is no crash report.',
     'Programm': 'Program',
     'Version:': 'Version:',
-    'Lizenz:': 'Licence:',
+    'Lizenz:': 'License:',
     'Fenstersystem:': 'Window system:',
     'Status:': 'Status:',
     'Gerät:': 'Device:',
