@@ -26,8 +26,8 @@ The device: [VBESTLIFE macropad on Amazon](https://www.amazon.de/dp/B0GLGPLB7F)
    adds **Macropad** to the menu).
 3. Start **Macropad** from the menu. Not found? Unplug the macropad and plug it in again.
 
-The program looks for updates when it starts and every 24 hours (change it in the settings) and asks before
-installing; or use *Info → Check for updates*.
+The program looks for updates when it starts and every 24 hours (change it under *Info*) and asks before
+installing; or use *Info → Check now*.
 
 Keep the folder where it is. Remove everything with `./install.sh --uninstall`.
 

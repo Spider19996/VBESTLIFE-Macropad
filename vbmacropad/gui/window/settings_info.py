@@ -97,23 +97,6 @@ class SettingsInfo:
         v.addWidget(auto)
         lay.addWidget(box)
 
-        box = QGroupBox(T("Updates"))
-        f = QFormLayout(box)
-        every = QComboBox()
-        for hours, text in ((-1, T("Nie")), (0, T("Nur beim Programmstart")),
-                            (6, T("Beim Start und alle 6 Stunden")), (24, T("Beim Start und alle 24 Stunden")),
-                            (168, T("Beim Start und einmal pro Woche"))):
-            every.addItem(text, hours)
-        every.setCurrentIndex(max(every.findData(self.update_hours()), 0))
-        every.setToolTip(T("Es wird nur Bescheid gesagt. Installiert wird erst, wenn du zustimmst."))
-
-        def set_every(_i):
-            save_setting("update_hours", every.currentData())
-            self.schedule_update_check()
-        every.activated.connect(set_every)
-        f.addRow(T("Nach Updates suchen:"), every)
-        lay.addWidget(box)
-
         if kde.available():
             box = QGroupBox(T("KDE-Eintrag „Makropad“"))
             row = QHBoxLayout(box)
@@ -184,6 +167,31 @@ class SettingsInfo:
              (T("Dateien und Ordner"), (("backups", T("Sicherungen:")), ("library", T("Bibliothek:")),
                                         ("logfile", T("Logdatei:")), ("settings", T("Einstellungen:")))))
         lay.addWidget(pages)
+        box = QGroupBox(T("Updates"))
+        f = QFormLayout(box)
+        auto_check = QCheckBox(T("Beim Programmstart nach Updates suchen"))
+        auto_check.setToolTip(T("Es wird nur Bescheid gesagt. Installiert wird erst, wenn du zustimmst."))
+        every = QSpinBox()
+        every.setRange(0, 500)                             # a QTimer cannot wait longer than 24 days
+        every.setSuffix(" " + T("Stunden"))
+        every.setSpecialValueText(T("nicht wiederholen"))
+        hours = self.update_hours()
+        auto_check.setChecked(hours >= 0)
+        every.setValue(hours if hours >= 0 else 24)
+        every.setEnabled(hours >= 0)
+
+        def set_every():
+            every.setEnabled(auto_check.isChecked())
+            save_setting("update_hours", every.value() if auto_check.isChecked() else -1)
+            self.schedule_update_check()
+        auto_check.toggled.connect(lambda _on: set_every())
+        every.valueChanged.connect(lambda _v: set_every())
+        f.addRow(auto_check)
+        f.addRow(T("Danach alle:"), every)
+        self.update_button = QPushButton(icon("system-software-update"), T("Jetzt suchen"))
+        self.update_button.clicked.connect(lambda _c=False: self.check_update())
+        f.addRow(self.update_button)
+        lay.addWidget(box)
         row = QHBoxLayout()
         b = QPushButton(icon("view-refresh"), T("Aktualisieren"))
         b.clicked.connect(self.fill_info)
@@ -194,9 +202,6 @@ class SettingsInfo:
         b = QPushButton(icon("document-properties"), T("Änderungen am System …"))
         b.clicked.connect(lambda _c=False: self.run_dialog(ChangesDialog(self)))
         row.addWidget(b)
-        self.update_button = QPushButton(icon("system-software-update"), T("Nach Updates suchen"))
-        self.update_button.clicked.connect(lambda _c=False: self.check_update())
-        row.addWidget(self.update_button)
         row.addStretch()
         lay.addLayout(row)
         return w
