@@ -76,6 +76,10 @@ class Program:
             return
         i18n.set_saved(value)
         log.info("Sprache %s, Neustart", value)
+        self.restart()
+
+    def restart(self):
+        """Replace this process with a new one."""
         if self.events:
             self.events.stop()
         if self.tray:

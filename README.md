@@ -26,6 +26,8 @@ The device: [VBESTLIFE macropad on Amazon](https://www.amazon.de/dp/B0GLGPLB7F)
    adds **Macropad** to the menu).
 3. Start **Macropad** from the menu. Not found? Unplug the macropad and plug it in again.
 
+Update later with *Info → Check for updates*.
+
 Keep the folder where it is. Remove everything with `./install.sh --uninstall`.
 
 ## Two firmwares

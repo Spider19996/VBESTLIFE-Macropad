@@ -934,4 +934,17 @@ EN = {
     "Zum Flashen muss dein Benutzer das Makropad im Bootloader-Modus öffnen dürfen. Das erlaubt eine Regel, die einmal installiert wird (sie gibt keinem anderen Gerät Rechte). In einem Terminal im Projektordner:": "To flash, your user has to be allowed to open the macropad in boot loader mode. A rule that is installed once allows it (it gives no other device any rights). In a terminal in the project folder:",
     "Danach das Makropad kurz aus- und wieder einstecken.": "Then unplug the macropad and plug it in again.",
     "Die Firmware wird nur gelesen, nichts wird geschrieben. Auslesen?": "The firmware is only read, nothing is written. Read it?",
+    # --- update
+    "Nach Updates suchen": "Check for updates",
+    "Update": "Update",
+    "Das Programm ist aktuell (Version {v}).": "The program is up to date (version {v}).",
+    "Version {new} ist verfügbar (installiert: {old}). Jetzt aktualisieren? Das Programm startet danach neu.": "Version {new} is available (installed: {old}). Update now? The program restarts afterwards.",
+    "Ungeschriebene Änderungen gehen dabei verloren.": "Unwritten changes will be lost.",
+    "Das Makropad ist gerade beschäftigt. Bitte danach noch einmal versuchen.": "The macropad is busy. Please try again afterwards.",
+    "Aktualisiert. Bitte einmal ./install.sh im Programmordner ausführen, die Zugriffsregel hat sich geändert.": "Updated. Please run ./install.sh in the program folder once, the access rule has changed.",
+    "GitHub ist nicht erreichbar: {err}": "GitHub cannot be reached: {err}",
+    "Die Versionsnummer auf GitHub ist nicht lesbar.": "The version number on GitHub cannot be read.",
+    "Der Ordner ist ein Git-Klon, aber git ist nicht installiert.": "The folder is a git clone, but git is not installed.",
+    "git konnte nicht aktualisieren (eigene Änderungen im Ordner?):\n{err}": "git could not update (own changes in the folder?):\n{err}",
+    "Das heruntergeladene Archiv ist ungültig.": "The downloaded archive is invalid.",
 }

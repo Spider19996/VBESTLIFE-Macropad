@@ -18,6 +18,8 @@ from vbmacropad.gui.common import AUTOSTART_FILE, icon, load_settings, save_sett
 from vbmacropad.gui.dialogs.basic import ChangesDialog, hint
 from vbmacropad.device import macropad as hw
 from vbmacropad.services import backups as bk
+from vbmacropad.services import update
+from vbmacropad.gui.threads import Worker
 from vbmacropad.storage import folders
 
 
@@ -172,9 +174,62 @@ class SettingsInfo:
         b = QPushButton(icon("document-properties"), T("Änderungen am System …"))
         b.clicked.connect(lambda _c=False: self.run_dialog(ChangesDialog(self)))
         row.addWidget(b)
+        self.update_button = QPushButton(icon("system-software-update"), T("Nach Updates suchen"))
+        self.update_button.clicked.connect(lambda _c=False: self.check_update())
+        row.addWidget(self.update_button)
         row.addStretch()
         lay.addLayout(row)
         return w
+
+    # -- update
+    def check_update(self):
+        def found(latest, error):
+            if error:
+                QMessageBox.warning(self.info_dialog, T("Update"), error)
+            elif not latest:
+                QMessageBox.information(self.info_dialog, T("Update"),
+                                        T("Das Programm ist aktuell (Version {v}).").format(v=c.VERSION))
+            else:
+                text = T("Version {new} ist verfügbar (installiert: {old}). Jetzt aktualisieren? Das Programm "
+                         "startet danach neu.").format(new=latest, old=c.VERSION)
+                if self.dirty():
+                    text += "\n\n" + T("Ungeschriebene Änderungen gehen dabei verloren.")
+                if QMessageBox.question(self.info_dialog, T("Update"), text) == QMessageBox.StandardButton.Yes:
+                    self.install_update()
+        self._update_work(update.check, found)
+
+    def install_update(self):
+        if self.worker:                                    # never restart while the macropad is written or flashed
+            QMessageBox.information(self.info_dialog, T("Update"),
+                                    T("Das Makropad ist gerade beschäftigt. Bitte danach noch einmal versuchen."))
+            return
+
+        def installed(run_installer, error):
+            if error:
+                QMessageBox.warning(self.info_dialog, T("Update"), error)
+                return
+            if run_installer:
+                QMessageBox.information(self.info_dialog, T("Update"),
+                                        T("Aktualisiert. Bitte einmal ./install.sh im Programmordner ausführen, "
+                                          "die Zugriffsregel hat sich geändert."))
+            self.restart()
+        self.info_dialog.setEnabled(False)
+        self.setEnabled(False)                             # nothing may be started during the update
+        self._update_work(update.install, installed)
+
+    def _update_work(self, work, done):
+        """Run `work` outside the window thread; done(result, error) runs in it."""
+        self.update_button.setEnabled(False)
+        self.update_worker = Worker(work)
+
+        def finished(result, error):
+            self.update_worker.wait()
+            self.setEnabled(True)
+            self.info_dialog.setEnabled(True)
+            self.update_button.setEnabled(True)
+            done(result, error)
+        self.update_worker.done.connect(finished)
+        self.update_worker.start()
 
     def fill_info(self):
         """Current values of the info window."""
