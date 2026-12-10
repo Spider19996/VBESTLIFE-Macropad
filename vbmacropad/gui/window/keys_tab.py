@@ -40,7 +40,7 @@ class KeysTab:
         right.setContentsMargins(0, 0, 0, 0)
         self.editor = ActionEditor()
         self.editor.applied.connect(self.apply_action)
-        self.editor.press_changed.connect(self.announce_triggers)
+        self.editor.events_changed.connect(self.announce_triggers)
         self.editor.letters_in_use = self.audio_letters_in_use
         self.editor.input_id = lambda: mqtt.input_id(self.layer, self.key)
         self.editor.knob_button.clicked.connect(self.assign_knob_audio)

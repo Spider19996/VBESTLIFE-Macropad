@@ -116,5 +116,19 @@ class Block(unittest.TestCase):
         self.assertFalse(c.diff(setup.keys, loaded.keys))
 
 
+class LightPriority(unittest.TestCase):
+    def test_upper_entry_wins(self):
+        from vbmacropad.gui.dialogs import live
+        bar = {1: (0, 255, 0), 2: (0, 255, 0)}
+        opts = {**live.DEFAULTS, "mic": "all", "mic_rgb": [255, 0, 0]}
+        shown = live.wanted_colors(opts, True, bar, {1, 3})       # bars, then Home Assistant, then mute
+        self.assertEqual((shown[1], shown[2], 3 in shown, shown[4]), ((0, 255, 0), (0, 255, 0), False, (255, 0, 0)))
+        shown = live.wanted_colors({**opts, "order": ["mic", "ha", "volume_bar"]}, True, bar, {1, 3})
+        self.assertEqual((shown[1], shown[3]), ((255, 0, 0), (255, 0, 0)))
+        shown = live.wanted_colors({**opts, "order": ["ha"]}, False, bar, {1})
+        self.assertEqual(list(shown), [2])
+        self.assertEqual(live.priority_order(["mic", "x", "mic"]), ["mic", "volume_bar", "mic_bar", "ha"])
+
+
 if __name__ == "__main__":
     unittest.main()

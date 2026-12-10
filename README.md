@@ -48,7 +48,9 @@ installed in the program's *Firmware* tab, see [`firmware/README.md`](firmware/R
 - Combinations (`Ctrl+C`), sequences with pauses, typed text, media keys, mouse, F13–F24
 - Volume of any audio output or the microphone, start programs, web pages, folders or commands (through a KDE entry
   *Makropad* that the program creates after asking)
-- Home Assistant through MQTT: keys and knobs become event entities (`click`, `double_click`, `hold`, `release`)
+- Home Assistant through MQTT: keys and knobs become event entities (`click`, `double_click`, `hold`, `release`),
+  the key LEDs become lights. Example automation:
+  [one key switches two lights and shows their state](examples/homeassistant_key_toggles_lights.yaml)
 - Lighting: an effect per layer, paint key colours, layer colours on the layer LEDs
 - Named layers and profiles, macro library, undo/redo, everything is written only with *Apply*
 - Tray icon, autostart, log window

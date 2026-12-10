@@ -1,0 +1,69 @@
+# Example: one macropad key switches two lights, and its LED shows their state (green = on, red = off).
+#
+# Home Assistant: Settings > Automations > Create automation > Edit in YAML, paste this and replace the
+# four names below with yours:
+#   event.makropad_key_1          the key        (macropad program: MQTT set up, "click" ticked for the key)
+#   light.makropad_led_key_1      its LED        (macropad program: "control LEDs in HA" set to each key)
+#   light.example_lamp_1 / _2     your lights
+#
+# The MQTT server keeps the last LED colour, so it also arrives if the PC was off when the lights changed.
+alias: Macropad key 1 toggles two lights
+description: A click switches both lights; the key is green while one of them is on, otherwise red.
+triggers:
+  - trigger: state
+    entity_id: event.makropad_key_1
+    not_from:
+      - unavailable
+      - unknown
+    id: key
+  - trigger: state
+    entity_id:
+      - light.example_lamp_1
+      - light.example_lamp_2
+    to:
+      - "on"
+      - "off"
+    id: light
+actions:
+  - choose:
+      - alias: Click - switch the lights
+        conditions:
+          - condition: trigger
+            id: key
+          - condition: template
+            value_template: "{{ trigger.to_state.attributes.event_type == 'click' }}"
+        sequence:
+          - if:
+              - condition: state
+                entity_id:
+                  - light.example_lamp_1
+                  - light.example_lamp_2
+                match: any
+                state: "on"
+            then:
+              - action: light.turn_off
+                target:
+                  entity_id:
+                    - light.example_lamp_1
+                    - light.example_lamp_2
+            else:
+              - action: light.turn_on
+                target:
+                  entity_id:
+                    - light.example_lamp_1
+                    - light.example_lamp_2
+      - alias: Lights changed - colour the key
+        conditions:
+          - condition: trigger
+            id: light
+        sequence:
+          - action: light.turn_on
+            target:
+              entity_id: light.makropad_led_key_1
+            data:
+              rgb_color: >-
+                {{ [0, 255, 0]
+                   if is_state('light.example_lamp_1', 'on') or is_state('light.example_lamp_2', 'on')
+                   else [255, 0, 0] }}
+mode: queued
+max: 10

@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["MACROPAD_LANG"] = "en"
 
 from vbmacropad.homeassistant import bridge  # noqa: E402
-from vbmacropad.homeassistant import mqtt  # noqa: E402
+from vbmacropad.homeassistant import claims, mqtt  # noqa: E402
 
 
 class FakePad:
@@ -87,6 +87,44 @@ class Lights(unittest.TestCase):
         self.assertEqual(lights.colors(), {})
 
 
+class Priority(unittest.TestCase):
+    def test_keys_of_the_window_are_left_alone(self):
+        pad = FakePad()
+        b = bridge.Bridge(None, lambda: pad)
+        b.lights.state.clear()
+        b.lights.command("key_3", '{"state": "ON", "color": {"r": 0, "g": 255, "b": 0}}')
+        try:
+            claims.claim("pc", {3}, 5)
+            b.update_device(False, 100.0)
+            self.assertEqual((pad.leds, claims.claimed("ha")), ({}, {3}))
+            claims.claim("pc", set(), 5)
+            b.update_device(False, 100.1)                      # freed: coloured again at once
+            self.assertEqual(pad.leds, {3: (0, 255, 0)})
+            claims.claim("pc", {3}, 5)
+            b.update_device(False, 100.2)
+            self.assertEqual(pad.cleared, [])                  # must not erase the window's colour
+            claims.claim("pc", {3}, -1)
+            self.assertEqual(claims.claimed("pc"), set())      # expired
+        finally:
+            claims.claim("pc", set(), 0)
+
+
+class Restart(unittest.TestCase):
+    def test_colours_come_back(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old, mqtt.CONFIG = mqtt.CONFIG, os.path.join(tmp, "mqtt.json")
+            try:
+                first = bridge.Bridge(None)
+                first.lights.command("key_3", '{"state": "ON", "color": {"r": 200, "g": 0, "b": 0}}')
+                first.lights.save()
+                self.assertEqual(bridge.Bridge(None).lights.colors(), {3: (200, 0, 0)})
+                with open(bridge.lights_file(), "w") as f:
+                    f.write("[broken")
+                self.assertEqual(bridge.Bridge(None).lights.colors(), {})
+            finally:
+                mqtt.CONFIG = old
+
+
 class Names(unittest.TestCase):
     def test_exposed(self):
         cfg = {**mqtt.DEFAULTS, "expose": "all", "expose_layers": [1, 5]}
@@ -115,6 +153,9 @@ class Session(unittest.TestCase):
                 self.assertIn(b"offline", broker.connect_body)                       # last will
                 configs = [t for t, p, _ in broker.published if t.endswith("/config") and p]
                 self.assertEqual(len(configs), 17)
+                light = json.loads(next(p for t, p, _ in broker.published if t.endswith("/key_7/config")))
+                self.assertTrue(light["retain"])                    # the server keeps the last colour
+                self.assertNotIn("availability_topic", light)       # so it can be set while the PC is off
                 self.assertIn(("vbestlife_macropad/status", "online", True), broker.published)
                 broker.say("vbestlife_macropad/light/key_7/set", json.dumps(
                     {"state": "ON", "color": {"r": 0, "g": 255, "b": 0}}))

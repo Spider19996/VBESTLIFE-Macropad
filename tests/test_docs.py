@@ -14,6 +14,11 @@ class Readme(unittest.TestCase):
         self.assertTrue(found)
         self.assertEqual([p for p in sorted(found) if not os.path.exists(os.path.join(ROOT, p))], [])
 
+    def test_linked_files_exist(self):
+        with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+            links = re.findall(r"\]\((?!https?:)([^)#]+)\)", f.read())
+        self.assertEqual([p for p in links if not os.path.exists(os.path.join(ROOT, p))], [])
+
 
 if __name__ == "__main__":
     unittest.main()

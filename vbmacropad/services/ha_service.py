@@ -34,12 +34,14 @@ class Gestures:
     Every gesture ends with exactly one release, and it always comes after the event it belongs to:
     click, release  /  double_click, release  /  hold, release.
     A single click is only certain once no second one followed within `double` seconds, so its release
-    waits with it. With double = 0 there is no double click and both are reported at once."""
+    waits with it. With double = 0, and for the keys in `single`, there is no double click and both are
+    reported at once."""
 
     def __init__(self, long=0.6, double=0.35):
         self.long, self.double = long, double
         self.held = {}                  # key -> [time of going down, hold reported or part of a double click]
         self.waiting = {}               # key -> time at which a single click becomes certain
+        self.single = set()             # keys whose double click is switched off
 
     @staticmethod
     def _click(key):
@@ -62,7 +64,7 @@ class Gestures:
             return [(key, "release")]
         if now - since >= self.long:                        # held long, but tick() did not get to it
             return [(key, "hold"), (key, "release")]
-        if self.double > 0:
+        if self.double > 0 and key not in self.single:
             self.waiting[key] = now + self.double
             return []
         return self._click(key)
@@ -101,11 +103,14 @@ class Listener:
         self.table = {}
         self.press_keys = set()         # keys that also report the moment they go down
         self.exposed = set()            # keys shown in Home Assistant without being assigned to it
+        self.muted = {}                 # key -> events that are switched off
 
     def configure(self):
         cfg = mqtt.load_config()
         self.gestures.long, self.gestures.double = cfg["long_ms"] / 1000, cfg["double_ms"] / 1000
         self.press_keys = set(cfg["press_keys"])
+        self.muted = cfg["muted_events"]
+        self.gestures.single = {name for name, off in self.muted.items() if "double_click" in off}
         self.exposed = set(mqtt.exposed_names(cfg))
         self.table = {letter: e["value"] for letter, e in kde.load().items()
                       if e["target"] == kde.LAUNCH and e["op"] == "mqtt"}
@@ -157,7 +162,8 @@ class Listener:
 
     def emit(self, events):
         for name, event in events:
-            self.send(name, event)
+            if event not in self.muted.get(name, []):
+                self.send(name, event)
 
 
 def _sender(jobs):

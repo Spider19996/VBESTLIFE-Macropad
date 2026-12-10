@@ -111,6 +111,18 @@ class Reports(unittest.TestCase):
         mqtt.set_press("button_5", False)
         self.assertEqual(mqtt.load_config()["press_keys"], [])
 
+    def test_events_can_be_switched_off_per_key(self):
+        key = kde.letter_for_launch("mqtt", "button_5")
+        mqtt.set_event("button_5", "double_click", False)
+        mqtt.set_event("button_5", "release", False)
+        self.listener.report(self.report(key), 1.0)
+        self.listener.report(self.report(), 1.1)
+        self.assertEqual(self.sent, [("button_5", "click")])        # at once: no second click to wait for
+        self.assertEqual(mqtt.event_types("button_5", mqtt.load_config()), ["click", "hold"])
+        mqtt.set_event("button_5", "double_click", True)
+        mqtt.set_event("button_5", "release", True)
+        self.assertEqual(mqtt.load_config()["muted_events"], {})
+
     def test_knob_turns_only_press_and_at_once(self):
         turn = kde.letter_for_launch("mqtt", "knob_2_left")
         for n in range(3):

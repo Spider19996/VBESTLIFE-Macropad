@@ -24,7 +24,7 @@ KEY_EVENTS = [CLICK, "double_click", "hold", "release"]       # told apart by ma
 FORMAT = 3                          # raise when the discovery messages change: they are sent again
 DEFAULTS = {"enabled": True, "host": "", "port": 1883, "user": "", "password": "", "tls": False,
             "topic": "", "discovery": True, "prefix": "", "long_ms": 600, "double_ms": 350,
-            "press_keys": [], "announced": [], "format": 0,
+            "press_keys": [], "muted_events": {}, "announced": [], "format": 0,
             # keys shown in Home Assistant: "assigned" (only those with the Home Assistant function), "all" (of
             # the layers in expose_layers) or "selected" (the names in exposed); leds: "off", "all", "each"
             "expose": "assigned", "expose_layers": [1], "exposed": [], "leds": "off", "lights_announced": []}
@@ -200,11 +200,29 @@ def set_press(name, on):
     save_config(cfg)
 
 
+def set_event(name, event, on):
+    """Switch one event of one key on or off. The last one stays: a key without any event is no trigger."""
+    if event == "press":
+        set_press(name, on)
+        return
+    cfg = load_config()
+    muted = set(cfg["muted_events"].get(name, [])) - {event}
+    if not on:
+        muted.add(event)
+    others = {k: v for k, v in cfg["muted_events"].items() if k != name}
+    cfg["muted_events"] = {**others, name: sorted(muted)} if muted else others
+    cfg["format"] = 0
+    save_config(cfg)
+
+
 def event_types(name, cfg=None):
     """Keys can be pressed in several ways; knob turns and freely named triggers only send "click"."""
     if not can_press(name):
         return [CLICK]
-    return (["press"] if name in (cfg or DEFAULTS)["press_keys"] else []) + KEY_EVENTS
+    cfg = cfg or DEFAULTS
+    muted = cfg["muted_events"].get(name, [])
+    wanted = (["press"] if name in cfg["press_keys"] else []) + [e for e in KEY_EVENTS if e not in muted]
+    return wanted or [CLICK]
 
 
 def all_inputs(layer):

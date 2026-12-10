@@ -6,12 +6,14 @@ lit if the program ends. LightSettingsDialog: both these options and the setting
 """
 import re, subprocess, time
 
-from PyQt6.QtCore import QObject, QProcess, QTimer
+from PyQt6.QtCore import QObject, QProcess, Qt, QTimer
 from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QFormLayout, QGroupBox,
-                             QHBoxLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout)
+from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDialog, QFormLayout, QGroupBox,
+                             QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QSpinBox, QVBoxLayout)
 
 from vbmacropad import core as c
+from vbmacropad.gui.common import icon
+from vbmacropad.homeassistant import claims
 from vbmacropad.i18n import T
 
 TTL = 3                                    # seconds a colour lives on the macropad unless renewed
@@ -70,18 +72,36 @@ def bar_colors(percent, muted, colors=OUTPUT_COLORS, mute_rgb=(255, 200, 0)):
     return out
 
 
-def wanted_colors(opts, muted, bar):
-    """What the PC wants to show right now: {key: rgb}. The muted microphone wins over the volume bar."""
-    out = dict(bar or {})
-    if muted and opts["mic"] == "all":
-        out = {key: tuple(opts["mic_rgb"]) for key in range(1, c.N_LEDS + 1)}
-    elif muted and opts["mic"] == "key":
-        out[opts["mic_key"]] = tuple(opts["mic_rgb"])
+# who wins on a key that several want to colour, highest first; "ha" is Home Assistant
+PRIORITY = {"volume_bar": "Lautstärkebalken", "mic_bar": "Mikrofonbalken", "ha": "Home Assistant",
+            "mic": "Mikrofon stumm"}
+
+
+def priority_order(saved):
+    """The saved order, complete and without anything unknown."""
+    known = [name for name in dict.fromkeys(saved) if name in PRIORITY]
+    return known + [name for name in PRIORITY if name not in known]
+
+
+def wanted_colors(opts, muted, bar, ha=(), bar_name="volume_bar"):
+    """What the PC wants to show right now: {key: rgb}. `bar` is the volume bar called `bar_name`, `ha` are
+    the keys Home Assistant colours; the PC leaves those out wherever Home Assistant ranks higher."""
+    layers = {bar_name: bar or {}}
+    if muted and opts["mic"] != "off":
+        keys = range(1, c.N_LEDS + 1) if opts["mic"] == "all" else [opts["mic_key"]]
+        layers["mic"] = {key: tuple(opts["mic_rgb"]) for key in keys}
+    out = {}
+    for name in reversed(priority_order(opts["order"])):          # lowest first, higher ones paint over it
+        if name == "ha":
+            for key in ha:
+                out.pop(key, None)
+        else:
+            out.update(layers.get(name, {}))
     return out
 
 
-DEFAULTS = {"mic": "off", "mic_key": 16, "mic_rgb": [255, 0, 0], "volume_bar": False, "mic_bar": False,
-            "volume_mute_rgb": [255, 200, 0], "mic_mute_bar_rgb": [255, 0, 0]}
+DEFAULTS = {"order": list(PRIORITY), "mic": "off", "mic_key": 16, "mic_rgb": [255, 0, 0], "volume_bar": False,
+            "mic_bar": False, "volume_mute_rgb": [255, 200, 0], "mic_mute_bar_rgb": [255, 0, 0]}
 # option name -> (reads the volume, colours of its bar, option with the colour while muted)
 BARS = {"volume_bar": (lambda: volume(), OUTPUT_COLORS, "volume_mute_rgb"),
         "mic_bar": (lambda: mic_volume(), MIC_COLORS, "mic_mute_bar_rgb")}
@@ -96,6 +116,7 @@ class LiveController(QObject):
         self.supported = False
         self.last = {}                             # option name -> last seen (percent, muted)
         self.bar, self.bar_until, self.renewed = None, 0.0, 0.0
+        self.bar_name = "volume_bar"               # which of the two bars `bar` is
         self.timer = QTimer(self)                  # renews the colours and ends the volume bar
         self.timer.setInterval(250)
         self.timer.timeout.connect(self.tick)
@@ -154,15 +175,18 @@ class LiveController(QObject):
             current, before = read(), self.last.get(name)
             if current and before and current != before:
                 self.bar, self.bar_until = bar_colors(*current, colors, self.opts[mute_option]), now + BAR_TIME
+                self.bar_name = name
             self.last[name] = current or before
         if self.bar and now >= self.bar_until:
             self.bar = None
-        wanted = wanted_colors(self.opts, muted, self.bar)
+        wanted = wanted_colors(self.opts, muted, self.bar, claims.claimed("ha"), self.bar_name)
         renew = now - self.renewed >= RENEW
         gone = [k for k in self.shown if k not in wanted]
         new = {k: v for k, v in wanted.items() if renew or self.shown.get(k) != v}
         if renew:
             self.renewed = now
+        if renew or gone or new:                   # before writing: also still holds the keys being freed
+            claims.claim("pc", set(wanted) | set(gone), TTL)
         if not gone and not new:
             return
 
@@ -174,6 +198,7 @@ class LiveController(QObject):
             return True
         if self.window.with_macropad(send):
             self.shown = wanted
+            claims.claim("pc", wanted, TTL)        # the freed keys now belong to Home Assistant again
         else:
             self.shown = {}                # unreachable: send everything again later
 
@@ -236,6 +261,22 @@ class LightSettingsDialog(QDialog):
         self.mic_mute_bar_color = color_button(opts["mic_mute_bar_rgb"],
                                                lambda v: controller.set_option("mic_mute_bar_rgb", list(v)), self)
         form.addRow(T("Farbe bei Mikrofon stumm (Balken):"), self.mic_mute_bar_color)
+        self.order = QListWidget()
+        for name in priority_order(opts["order"]):
+            item = QListWidgetItem(icon("handle-sort"), T(PRIORITY[name]))
+            item.setData(Qt.ItemDataRole.UserRole, name)
+            self.order.addItem(item)
+        self.order.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.order.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.order.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.order.ensurePolished()                 # the desktop style decides how high a row is
+        rows = sum(self.order.sizeHintForRow(i) for i in range(self.order.count()))
+        self.order.setFixedHeight(rows + 2 * self.order.frameWidth() + 8)
+        self.order.setToolTip(T("Zum Sortieren ziehen. Wollen mehrere dieselbe Taste färben, gewinnt der "
+                                "obere Eintrag."))
+        self.order.model().rowsMoved.connect(lambda *_a: controller.set_option(
+            "order", [self.order.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.order.count())]))
+        form.addRow(T("Vorrang (oben gewinnt):"), self.order)
         root.addWidget(box)
         self.live_form = form
         self.mic.activated.connect(lambda _i: (controller.set_option("mic", self.mic.currentData()),

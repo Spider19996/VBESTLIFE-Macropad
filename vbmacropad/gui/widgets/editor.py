@@ -23,7 +23,7 @@ from vbmacropad.gui.dialogs.basic import tool_button
 class ActionEditor(QWidget):
     """Edits the action of the selected key."""
     applied = pyqtSignal(object)
-    press_changed = pyqtSignal()
+    events_changed = pyqtSignal()
 
     PAGES = ["off", "combo", "sequence", "text", "media", "mouse", "shortcut", "audio", "launch", "layer"]
 
@@ -166,12 +166,23 @@ class ActionEditor(QWidget):
         self.multi_button.clicked.connect(lambda _c=False: self.edit_multi())
         pl.addWidget(self.multi_button)
         self.multi_steps, self.multi_name = [], ""
-        self.press_box = QCheckBox(T("Zusätzlich „press“ beim Herunterdrücken senden"))
-        self.press_box.setToolTip(T("Gilt nur für diese Taste. „press“ kommt sofort, noch vor click, "
-                                    "double_click oder hold. Ausgeschaltet lassen, wenn es bei einer mehrfach "
-                                    "genutzten Taste stört."))
-        self.press_box.toggled.connect(self.toggle_press)
-        pl.addWidget(self.press_box)
+        self.events_row = QWidget()
+        grid = QGridLayout(self.events_row)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.addWidget(QLabel(T("An Home Assistant senden:")), 0, 0, 1, 3)
+        self.event_boxes = {}
+        for i, (event, text, tip) in enumerate((
+                ("press", "press", "Sofort beim Herunterdrücken, noch vor click, double_click oder hold."),
+                ("click", "click", "Kurz gedrückt."),
+                ("double_click", "double_click", "Zweimal kurz gedrückt. Ausgeschaltet kommt click sofort."),
+                ("hold", "hold", "Lange gedrückt."),
+                ("release", "release", "Losgelassen."))):
+            box = QCheckBox(text)
+            box.setToolTip(T(tip))
+            box.toggled.connect(lambda on, e=event: self.toggle_event(e, on))
+            grid.addWidget(box, 1 + i // 3, i % 3)
+            self.event_boxes[event] = box
+        pl.addWidget(self.events_row)
         self.launch_name = QLineEdit()
         self.launch_name.setPlaceholderText(T("Name auf der Taste (freiwillig)"))
         self.launch_name.setMaxLength(40)
@@ -360,20 +371,30 @@ class ActionEditor(QWidget):
         self.launch_name.setVisible(kind not in ("multi", "mqtt"))   # they have their own name
         self.browse.setVisible(kind == "folder")
         name = self.input_id()
-        self.press_box.setVisible(kind == "mqtt" and mqtt.can_press(name))
-        self.press_box.blockSignals(True)
-        self.press_box.setChecked(name in mqtt.load_config()["press_keys"])
-        self.press_box.blockSignals(False)
+        self.events_row.setVisible(kind == "mqtt" and mqtt.can_press(name))
+        self.show_events()
         self.launch_value.setPlaceholderText({"url": "example.org", "folder": "~/Downloads",
                                               "command": T("Befehl, z. B. konsole -e htop")}.get(kind, ""))
 
-    def toggle_press(self, on):
+    def show_events(self):
+        """Tick what the selected key sends; the last ticked one cannot be removed."""
+        cfg = mqtt.load_config()
+        name = self.input_id()
+        wanted = mqtt.event_types(name, cfg) if mqtt.can_press(name) else []
+        for event, box in self.event_boxes.items():
+            box.blockSignals(True)
+            box.setChecked(event in wanted)
+            box.setEnabled(wanted != [event])
+            box.blockSignals(False)
+
+    def toggle_event(self, event, on):
         try:
-            mqtt.set_press(self.input_id(), on)
+            mqtt.set_event(self.input_id(), event, on)
         except OSError as e:
             self.error.setText(str(e))
             return
-        self.press_changed.emit()
+        self.show_events()
+        self.events_changed.emit()
 
     @staticmethod
     def run_multi(dialog):

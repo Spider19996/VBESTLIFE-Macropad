@@ -3,12 +3,14 @@ in Home Assistant without being assigned to it (no Qt, no extra packages).
 
 Lights: "all" (every key) and "key_1".."key_16" (a single key wins over "all"). Home Assistant can only set
 colours; they lie over the normal lighting, are held in the macropad's RAM and expire on their own.
+The lights are always "available" and Home Assistant sends its commands retained: the MQTT server keeps
+the last one, so it also arrives if the PC was off. The state is saved on the PC too.
 Keys: the custom firmware reports presses while this service asks for it (03 F7), whatever the key sends.
 """
 import json, os, select, socket, ssl, struct, threading, time
 
 from vbmacropad import core as c
-from vbmacropad.homeassistant import mqtt
+from vbmacropad.homeassistant import claims, mqtt
 from vbmacropad.log import log
 from vbmacropad.device import macropad as hw
 
@@ -16,6 +18,7 @@ KEEPALIVE = 60
 LED_TTL, LED_RENEW = 8, 3.0                 # seconds
 REPORT_TTL, REPORT_RENEW = 30, 10.0
 RETRY = 10.0
+SILENCE = KEEPALIVE * 1.5                   # nothing from the broker for this long (pings included): dead
 
 
 def relevant(cfg):
@@ -48,10 +51,14 @@ def light_discovery(cfg, ident):
     name = mqtt.T("Alle LEDs") if ident == "all" else mqtt.T("LED Taste {n}").format(n=ident[4:])
     data = {"name": name, "unique_id": f"{mqtt.NODE}_light_{ident}", "schema": "json",
             "command_topic": light_topic(cfg, ident, "set"), "state_topic": light_topic(cfg, ident, "state"),
-            "availability_topic": status_topic(cfg), "brightness": True, "supported_color_modes": ["rgb"],
+            "retain": True, "brightness": True, "supported_color_modes": ["rgb"],
             "device": {"identifiers": [mqtt.NODE], "name": "Makropad", "manufacturer": "VBESTLIFE",
                        "model": "USB macropad"}}
     return light_discovery_topic(cfg, ident), json.dumps(data, ensure_ascii=False), True
+
+
+def lights_file():
+    return os.path.join(os.path.dirname(mqtt.CONFIG), "ha-lights.json")
 
 
 class Lights:
@@ -59,6 +66,25 @@ class Lights:
 
     def __init__(self):
         self.state = {}                     # id -> {"on", "brightness", "rgb"}
+
+    def load(self):
+        try:
+            with open(lights_file(), encoding="utf-8") as f:
+                saved = json.load(f)
+            for ident, light in saved.items():
+                self.command(ident, json.dumps(light))
+        except (OSError, ValueError, AttributeError):
+            pass
+
+    def save(self):
+        """In the format of Home Assistant's own commands, so that loading uses the same checks."""
+        data = {ident: json.loads(self.as_json(ident)) for ident in self.state}
+        try:
+            with open(lights_file() + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            os.replace(lights_file() + ".tmp", lights_file())
+        except OSError as e:
+            log.warning("Home Assistant: Lichter nicht gespeichert: %s", e)
 
     def get(self, ident):
         return self.state.setdefault(ident, {"on": False, "brightness": 255, "rgb": (255, 255, 255)})
@@ -149,9 +175,11 @@ class Bridge:
         """direct(name, pressed or None) handles a reported key; direct(None, None) only lets time pass."""
         self.direct = direct
         self.lights = Lights()
+        self.lights.load()
         self.open_device = open_device or self._open_device
         self.pad = None
         self.shown = {}
+        self.said = set()                   # keys last reported as coloured by Home Assistant
         self.renewed = self.asked = 0.0
         self.stop = threading.Event()
 
@@ -186,9 +214,14 @@ class Bridge:
             if want_keys and now - self.asked >= REPORT_RENEW:
                 pad.send([0xF7, 1, REPORT_TTL])
                 self.asked = now
-            wanted = self.lights.colors()
+            colors = self.lights.colors()
             renew = now - self.renewed >= LED_RENEW
-            for key in [k for k in self.shown if k not in wanted]:
+            if renew or set(colors) != self.said:
+                claims.claim("ha", colors, LED_TTL)
+                self.said = set(colors)
+            theirs = claims.claimed("pc")           # the window shows these: neither colour nor clear them
+            wanted = {k: v for k, v in colors.items() if k not in theirs}
+            for key in [k for k in self.shown if k not in wanted and k not in theirs]:
                 pad.live_clear(key)
             for key, rgb in wanted.items():
                 if renew or self.shown.get(key) != rgb:
@@ -227,6 +260,9 @@ class Bridge:
         for topic in cfg.get("lights_announced", []):
             if topic not in wanted:
                 sock.sendall(publish_frame(topic, "", True))
+                ident = topic.split("/")[-2]
+                if ident not in light_ids(cfg):             # and forget the command the server keeps
+                    sock.sendall(publish_frame(light_topic(cfg, ident, "set"), "", True))
         if cfg["discovery"]:
             for ident in light_ids(cfg):
                 sock.sendall(publish_frame(*light_discovery(cfg, ident)))
@@ -246,6 +282,7 @@ class Bridge:
         if len(parts) >= 3 and parts[-1] == "set" and parts[-3] == "light" and parts[-2] in light_ids(cfg):
             state = self.lights.command(parts[-2], payload)
             if state:
+                self.lights.save()
                 sock.sendall(publish_frame(light_topic(cfg, parts[-2], "state"), state, True))
 
     def changed(self, cfg):
@@ -261,7 +298,7 @@ class Bridge:
         sock = self.connect(cfg)
         log.info("Home Assistant: dauerhaft verbunden (%d Lichter, Tasten direkt: %s)", len(light_ids(cfg)),
                  want_keys)
-        pinged = time.monotonic()
+        pinged = heard = time.monotonic()
         try:
             while not self.stop.is_set() and not self.changed(cfg):
                 now = time.monotonic()
@@ -270,12 +307,15 @@ class Bridge:
                 if now - pinged >= KEEPALIVE / 2:
                     sock.sendall(mqtt.packet(0xC0, b""))
                     pinged = now
+                if now - heard > SILENCE:       # e.g. after standby: the connection only looks alive
+                    raise mqtt.MqttError("no answer from the broker")
                 fds = [sock] + ([self.pad.fd] if self.pad is not None else [])
                 ready = select.select(fds, [], [], 0.05)[0]
                 if self.pad is not None and self.pad.fd in ready:
                     self.read_device()
                 if sock in ready or getattr(sock, "pending", lambda: 0)():
                     first, body = read_frame(sock)
+                    heard = time.monotonic()
                     if first >> 4 == 3:
                         self.message(cfg, sock, *parse_publish(first, body))
         finally:
