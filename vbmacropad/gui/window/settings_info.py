@@ -2,7 +2,7 @@
 import os
 import platform
 
-from PyQt6.QtCore import (PYQT_VERSION_STR, qVersion, Qt)
+from PyQt6.QtCore import (PYQT_VERSION_STR, qVersion, Qt, QTimer)
 from PyQt6.QtWidgets import (QTabWidget, QApplication, QWidget, QVBoxLayout, QHBoxLayout, QGroupBox, QLabel, QPushButton,
     QComboBox, QMessageBox, QFormLayout, QCheckBox, QSystemTrayIcon, QSpinBox)
 
@@ -13,6 +13,7 @@ from vbmacropad.desktop import kde
 from vbmacropad import i18n
 from vbmacropad.services import library as macropad_library
 from vbmacropad import log as macropad_log
+from vbmacropad.log import log
 from vbmacropad.i18n import T
 from vbmacropad.gui.common import AUTOSTART_FILE, icon, load_settings, save_setting
 from vbmacropad.gui.dialogs.basic import ChangesDialog, hint
@@ -25,6 +26,8 @@ from vbmacropad.storage import folders
 
 class SettingsInfo:
     """Part of the main window."""
+
+    update_announced = None                                # each new version is announced once per run
 
     # -- dialogs behind the two buttons in the status bar
     def _settings(self):
@@ -92,6 +95,23 @@ class SettingsInfo:
         auto.setChecked(os.path.exists(AUTOSTART_FILE))
         auto.toggled.connect(self.set_autostart)
         v.addWidget(auto)
+        lay.addWidget(box)
+
+        box = QGroupBox(T("Updates"))
+        f = QFormLayout(box)
+        every = QComboBox()
+        for hours, text in ((-1, T("Nie")), (0, T("Nur beim Programmstart")),
+                            (6, T("Beim Start und alle 6 Stunden")), (24, T("Beim Start und alle 24 Stunden")),
+                            (168, T("Beim Start und einmal pro Woche"))):
+            every.addItem(text, hours)
+        every.setCurrentIndex(max(every.findData(self.update_hours()), 0))
+        every.setToolTip(T("Es wird nur Bescheid gesagt. Installiert wird erst, wenn du zustimmst."))
+
+        def set_every(_i):
+            save_setting("update_hours", every.currentData())
+            self.schedule_update_check()
+        every.activated.connect(set_every)
+        f.addRow(T("Nach Updates suchen:"), every)
         lay.addWidget(box)
 
         if kde.available():
@@ -182,6 +202,65 @@ class SettingsInfo:
         return w
 
     # -- update
+    def update_hours(self):
+        """How often to look for updates: -1 never, 0 only at the start, else also every so many hours."""
+        return int(load_settings().get("update_hours", 24))
+
+    def start_update_checks(self):
+        """Look once now and then in the chosen interval."""
+        self.update_timer = QTimer(self)
+        self.update_timer.timeout.connect(self.auto_check_update)
+        self.schedule_update_check()
+        if self.update_hours() >= 0:
+            QTimer.singleShot(3000, self.auto_check_update)
+
+    def schedule_update_check(self):
+        timer = getattr(self, "update_timer", None)
+        if timer is None:                                  # demo mode never looks by itself
+            return
+        hours = self.update_hours()
+        if hours > 0:
+            timer.start(hours * 3600 * 1000)
+        else:
+            timer.stop()
+
+    def auto_check_update(self):
+        """Quiet check: only speaks up if there is a new version. Errors (offline) only go to the log."""
+        if not self.update_button.isEnabled():             # a check or an update is already running
+            return
+
+        def found(latest, error):
+            if error:
+                log.info("Update-Suche: %s", error)
+            elif latest and latest != self.update_announced:
+                self.update_announced = latest
+                self.announce_update(latest)
+        self._update_work(update.check, found)
+
+    def announce_update(self, latest):
+        """With the window in the tray only a notification; a click on it asks."""
+        if self.tray and not self.isVisible():
+            try:
+                self.tray.messageClicked.disconnect()
+            except TypeError:                              # nothing was connected yet
+                pass
+            self.tray.messageClicked.connect(lambda: self.offer_update(latest))
+            self.tray.showMessage(T("Makropad"), T("Version {new} ist verfügbar. Hier klicken, um zu "
+                                                   "aktualisieren.").format(new=latest))
+        else:
+            self.offer_update(latest)
+
+    def offer_update(self, latest):
+        parent = self.info_dialog if self.info_dialog.isVisible() else self
+        if parent is self:
+            self.show_window()
+        text = T("Version {new} ist verfügbar (installiert: {old}). Jetzt aktualisieren? Das Programm "
+                 "startet danach neu.").format(new=latest, old=c.VERSION)
+        if self.dirty():
+            text += "\n\n" + T("Ungeschriebene Änderungen gehen dabei verloren.")
+        if QMessageBox.question(parent, T("Update"), text) == QMessageBox.StandardButton.Yes:
+            self.install_update()
+
     def check_update(self):
         def found(latest, error):
             if error:
@@ -190,12 +269,7 @@ class SettingsInfo:
                 QMessageBox.information(self.info_dialog, T("Update"),
                                         T("Das Programm ist aktuell (Version {v}).").format(v=c.VERSION))
             else:
-                text = T("Version {new} ist verfügbar (installiert: {old}). Jetzt aktualisieren? Das Programm "
-                         "startet danach neu.").format(new=latest, old=c.VERSION)
-                if self.dirty():
-                    text += "\n\n" + T("Ungeschriebene Änderungen gehen dabei verloren.")
-                if QMessageBox.question(self.info_dialog, T("Update"), text) == QMessageBox.StandardButton.Yes:
-                    self.install_update()
+                self.offer_update(latest)
         self._update_work(update.check, found)
 
     def install_update(self):

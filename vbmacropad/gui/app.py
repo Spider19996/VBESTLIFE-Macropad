@@ -103,6 +103,7 @@ def main():
     app.main_window = w                                    # the signal handler asks it before quitting
     if not demo:
         w.instance_server = listen_for_instances(w)
+        w.start_update_checks()
     if demo and len(sys.argv) > 2 and sys.argv[-1].endswith(".json"):
         w.load_into_window(sys.argv[-1])
     if not ("--tray" in sys.argv and w.tray):
