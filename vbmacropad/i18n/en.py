@@ -531,6 +531,8 @@ EN = {
     "Ziffernblock": "Numpad",
     "Sonderzeichen-Tasten": "Punctuation keys",
     "Nur Modifier": "Modifier only",
+    "Suchen …": "Search …",
+    "Keine Taste gefunden.": "No key found.",
     "F13–F24 gibt es auf normalen Tastaturen nicht. Sie eignen sich gut für eigene "
     "Kurzbefehle in KDE (z. B. Mikrofon stumm).":
         "F13–F24 do not exist on normal keyboards. They are good for your own shortcuts "

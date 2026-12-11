@@ -2,7 +2,7 @@
 import subprocess
 
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton, QTabWidget,
-    QDialog, QDialogButtonBox, QCheckBox, QSpinBox)
+    QDialog, QDialogButtonBox, QCheckBox, QSpinBox, QLineEdit, QStackedWidget)
 
 from vbmacropad import core as c
 from vbmacropad import i18n
@@ -53,21 +53,22 @@ class KeyPicker(QDialog):
         mods.addStretch()
         lay.addLayout(mods)
         self.usage = 0
+        self.search = QLineEdit()
+        self.search.setPlaceholderText(T("Suchen …"))
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self._filter)
+        lay.addWidget(self.search)
+        self._punct = _PUNCT_DE if i18n.LANG == "de" else _PUNCT_US
         tabs = QTabWidget()
-        punct = _PUNCT_DE if i18n.LANG == "de" else _PUNCT_US
         for title, names in PICKER_PAGES:
             page = QWidget()
-            grid = QGridLayout(page)
-            cols = 3 if names and names[0] in c.SPECIAL_KEYS else 6
-            for i, name in enumerate(names):
-                b = QPushButton(punct.get(name) or c.display_key(name))
-                b.setToolTip(name)
-                b.setAutoDefault(False)
-                b.clicked.connect(lambda _, n=name: self._pick(n))
-                grid.addWidget(b, i // cols, i % cols)
-            grid.setRowStretch(len(names) // cols + 1, 1)
+            self._fill_grid(page, names)
             tabs.addTab(page, T(title))
-        lay.addWidget(tabs)
+        self.results = QWidget()
+        self.stack = QStackedWidget()
+        self.stack.addWidget(tabs)
+        self.stack.addWidget(self.results)
+        lay.addWidget(self.stack)
         note = QLabel(T("F13–F24 gibt es auf normalen Tastaturen nicht. Sie eignen sich gut für eigene "
                         "Kurzbefehle in KDE (z. B. Mikrofon stumm)."))
         note.setWordWrap(True)
@@ -78,6 +79,40 @@ class KeyPicker(QDialog):
         bb.addButton(mod_only, QDialogButtonBox.ButtonRole.ActionRole)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
+
+    def _label(self, name):
+        return self._punct.get(name) or c.display_key(name)
+
+    def _fill_grid(self, page, names):
+        grid = QGridLayout(page)
+        cols = 3 if names and names[0] in c.SPECIAL_KEYS else 6
+        for i, name in enumerate(names):
+            b = QPushButton(self._label(name))
+            b.setToolTip(name)
+            b.setAutoDefault(False)
+            b.clicked.connect(lambda _, n=name: self._pick(n))
+            grid.addWidget(b, i // cols, i % cols)
+        grid.setRowStretch(len(names) // cols + 1, 1)
+
+    def _filter(self, text):
+        q = text.strip().lower()
+        if not q:
+            self.stack.setCurrentIndex(0)
+            return
+        found = []
+        for _, names in PICKER_PAGES:
+            for n in names:
+                if n not in found and any(q in h.lower() for h in (n, self._label(n), c.display_key(n))):
+                    found.append(n)
+        old = self.results
+        self.results = QWidget()
+        self._fill_grid(self.results, found)
+        if not found:
+            self.results.layout().addWidget(QLabel(T("Keine Taste gefunden.")), 0, 0)
+        self.stack.insertWidget(1, self.results)
+        self.stack.removeWidget(old)
+        old.deleteLater()
+        self.stack.setCurrentIndex(1)
 
     def _pick(self, name):
         mods = [n for n, cb in self.mod_boxes.items() if cb.isChecked()]
