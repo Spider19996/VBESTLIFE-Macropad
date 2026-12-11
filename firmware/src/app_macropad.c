@@ -7,6 +7,7 @@
 #include "server/server_core.h"
 #include "app_config.h"
 #include "app_action.h"
+#include "usb/otg.h"
 #include "macropad.h"
 
 #if CONFIG_APP_MACROPAD
@@ -21,6 +22,20 @@ static void mp_tick(void *priv)
     mp_config_tick();
     mp_led_tick();
 }
+
+/* The SDK's plug detection (a timer from devices_init) watches the bus and, once it believes a host is there,
+ * initialises the USB controller again. That can fall in the middle of the host's enumeration: with some host
+ * controllers the macropad then drops off the bus at every bus reset and is never enumerated. The firmware starts
+ * USB itself (mp_usb_init) and has no use for the detection, so it is switched off. It has to happen before
+ * board_init(): the driver takes a copy of otg_data there. */
+extern struct otg_dev_data otg_data;                    /* board file */
+
+static int mp_usb_detect_setup(void)
+{
+    otg_data.usb_dev_en = 0;                            /* no detection timer for any USB port */
+    return 0;
+}
+early_initcall(mp_usb_detect_setup);
 
 static void mp_app_start(void)
 {
