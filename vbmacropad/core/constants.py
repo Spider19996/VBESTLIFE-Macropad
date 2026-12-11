@@ -2,7 +2,7 @@
 
 
 
-VERSION = "1.2.3"
+VERSION = "1.3.0"
 
 USB_VID, USB_PID = 0x514C, 0x8850
 

@@ -50,7 +50,9 @@ installed in the program's *Firmware* tab, see [`firmware/README.md`](firmware/R
 - Assign keys and knobs by clicking or dragging from one searchable function list
 - Combinations (`Ctrl+C`), sequences with pauses, typed text, media keys, mouse, F13–F24
 - Volume of any audio output or the microphone, start programs, web pages, folders or commands (through a KDE entry
-  *Makropad* that the program creates after asking)
+  *Makropad* that the program creates after asking); *Black screen* turns a monitor black
+  (OLED): the one with the mouse, a fixed one or all; pressing the key again closes it, and
+  the key can light up in its own colour while the screen is black and/or while it is not
 - Home Assistant through MQTT: keys and knobs become event entities (`click`, `double_click`, `hold`, `release`),
   the key LEDs become lights. Example automation:
   [one key switches two lights and shows their state](examples/homeassistant_key_toggles_lights.yaml)

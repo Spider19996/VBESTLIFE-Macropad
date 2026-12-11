@@ -99,7 +99,9 @@ class SettingsInfo:
 
         if kde.available():
             box = QGroupBox(T("KDE-Eintrag „Makropad“"))
-            row = QHBoxLayout(box)
+            outer = QVBoxLayout(box)
+            row = QHBoxLayout()
+            outer.addLayout(row)
             b = QPushButton(icon("view-refresh"), T("In KDE eintragen"))
             b.clicked.connect(lambda: self.sync_kde())
             row.addWidget(b)
@@ -109,6 +111,11 @@ class SettingsInfo:
             b = QPushButton(icon("object-locked"), T("Kombinationen sperren …"))
             b.clicked.connect(lambda _c=False: self.edit_locks())
             row.addWidget(b)
+            ask = QCheckBox(T("Vor dem Eintragen in KDE nachfragen"))
+            ask.setToolTip(T("Zeigt vorher, was in KDE eingetragen wird."))
+            ask.setChecked(bool(load_settings().get("kde_confirm", True)))
+            ask.toggled.connect(lambda on: save_setting("kde_confirm", on))
+            outer.addWidget(ask)
             lay.addWidget(box)
 
         if kde.available():

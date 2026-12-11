@@ -3,7 +3,7 @@ import subprocess
 import threading
 
 from PyQt6.QtCore import (Qt, QTimer)
-from PyQt6.QtWidgets import (QMessageBox, QDialog)
+from PyQt6.QtWidgets import (QMessageBox, QDialog, QCheckBox)
 
 from vbmacropad import core as c
 from vbmacropad.desktop import kde
@@ -14,6 +14,7 @@ from vbmacropad.i18n import T
 from vbmacropad.log import log
 from vbmacropad.gui.dialogs.mqtt import MqttDialog
 from vbmacropad.gui.dialogs.basic import LockDialog
+from vbmacropad.gui.common import load_settings, save_setting
 
 
 class KdeMqtt:
@@ -167,7 +168,7 @@ class KdeMqtt:
             return
         if wanted and not kde.pending(wanted):
             return
-        if ask:
+        if ask and load_settings().get("kde_confirm", True):
             def line(k, e):                    # for things that get started: show exactly what
                 what = "".join(f"\n      {x}" for x in kde.details(e)) if e["target"] == kde.LAUNCH else ""
                 return f"• {kde.entry_name(e)}   (Meta+Ctrl+Alt+{k.upper()}){what}"
@@ -177,8 +178,12 @@ class KdeMqtt:
                               T("Den KDE-Eintrag „Makropad“ so einrichten?") + "\n\n" + listing,
                               QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
             box.setTextFormat(Qt.TextFormat.PlainText)          # commands must be shown as they are
+            never = QCheckBox(T("Nicht mehr fragen (wieder einschaltbar unter Einstellungen)"))
+            box.setCheckBox(never)
             if self.ask_box(box) != QMessageBox.StandardButton.Yes:
                 return
+            if never.isChecked():
+                save_setting("kde_confirm", False)
         self._install_kde(wanted)
 
     def _install_kde(self, wanted):

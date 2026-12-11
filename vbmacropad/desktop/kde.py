@@ -18,6 +18,7 @@ from vbmacropad import paths
 from vbmacropad import core as c
 from vbmacropad import i18n
 from vbmacropad.homeassistant import mqtt
+from vbmacropad.desktop import blackscreen_common as blackscreen
 from vbmacropad.core import actions as core_actions
 from vbmacropad.i18n import T
 from vbmacropad import log as macropad_log
@@ -36,8 +37,10 @@ MAX_VOLUME = 100                                        # "louder" never goes ab
 MIC = "mic"
 LAUNCH = "launch"                                      # start something instead of changing the audio
 LAUNCH_KINDS = [("program", "Programm"), ("url", "Webseite"), ("folder", "Ordner"), ("command", "Befehl"),
-                ("mqtt", "Home Assistant"), ("multi", "Mehrere Aktionen")]
-STEP_KINDS = [k for k in LAUNCH_KINDS if k[0] != "multi"] + [("wait", "Warten")]
+                ("mqtt", "Home Assistant"), ("blackscreen", "Schwarzer Bildschirm"),
+                ("multi", "Mehrere Aktionen")]
+NO_INPUT_KINDS = ("mqtt", "blackscreen")               # these need nothing typed in
+STEP_KINDS = [k for k in LAUNCH_KINDS if k[0] not in ("multi", "blackscreen")] + [("wait", "Warten")]
 MAX_STEPS, MAX_WAIT, STEP_GAP = 10, 30, 0.3             # actions per key, seconds
 OTHER = "other"                                         # whichever of two outputs is not the active one
 SCRIPT = paths.KDE_SCRIPT
@@ -243,6 +246,8 @@ def details(e):
     """What a start function does, line by line (shown before anything is added to KDE)."""
     if e["op"] == "mqtt":
         return [mqtt.display_name(e["value"])]
+    if e["op"] == "blackscreen":
+        return blackscreen.details(e["value"])
     if e["op"] == "multi":
         try:
             return [f"{i}. {step_text(*s)}" for i, s in enumerate(steps_of(e["value"]), 1)]
@@ -254,6 +259,8 @@ def details(e):
 def normalize_value(kind, value):
     """Check and tidy up what the user typed. Raises ValueError."""
     value = value.strip()
+    if kind == "blackscreen":
+        return blackscreen.value(*blackscreen.parse(value or blackscreen.TOGGLE))
     if not value:
         raise ValueError(T("Bitte etwas eingeben."))
     if kind == "multi":
@@ -278,6 +285,8 @@ def normalize_value(kind, value):
 def launch_label(kind, value, name=""):
     if kind == "mqtt":                          # the same name as in Home Assistant
         return mqtt.display_name(value)
+    if kind == "blackscreen":
+        return blackscreen.label(value)
     if name:
         return name
     if kind == "multi":
@@ -416,7 +425,8 @@ def short_name(label):
 
 def entry_name(e):
     if e["target"] == LAUNCH:
-        return f"{T(dict(LAUNCH_KINDS)[e['op']])}: {e.get('label') or e['value']}"
+        kind, label = T(dict(LAUNCH_KINDS)[e["op"]]), e.get("label") or e["value"]
+        return label if label.startswith(kind) else f"{kind}: {label}"        # no "Black screen: Black screen"
     if e["target"] == OTHER:
         name = T("Andere Ausgabe")
     else:
@@ -529,6 +539,8 @@ def start_command(kind, value):
     (otherwise the started program would end together with this script)."""
     if kind == "program":
         inner = ["gio", "launch", value]
+    elif kind == "blackscreen":
+        inner = ["python3", "-B", paths.BLACKSCREEN_SCRIPT, *blackscreen.arguments(value)]
     elif kind in ("url", "folder"):
         inner = ["xdg-open", value]
     else:

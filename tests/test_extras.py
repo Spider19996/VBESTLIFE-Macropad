@@ -127,7 +127,7 @@ class LightPriority(unittest.TestCase):
         self.assertEqual((shown[1], shown[3]), ((255, 0, 0), (255, 0, 0)))
         shown = live.wanted_colors({**opts, "order": ["ha"]}, False, bar, {1})
         self.assertEqual(list(shown), [2])
-        self.assertEqual(live.priority_order(["mic", "x", "mic"]), ["mic", "volume_bar", "mic_bar", "ha"])
+        self.assertEqual(live.priority_order(["mic", "x", "mic"]), ["mic", "volume_bar", "mic_bar", "ha", "blackscreen"])
 
     def test_unticked_entries_go_out_in_standby(self):
         from vbmacropad.gui.dialogs import live

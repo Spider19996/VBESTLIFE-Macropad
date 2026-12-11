@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComboB
                              QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QSpinBox, QVBoxLayout)
 
 from vbmacropad import core as c
+from vbmacropad.desktop import blackscreen_common as blackscreen, kde
 from vbmacropad.gui.common import icon
 from vbmacropad.homeassistant import claims
 from vbmacropad.i18n import T
@@ -74,7 +75,7 @@ def bar_colors(percent, muted, colors=OUTPUT_COLORS, mute_rgb=(255, 200, 0)):
 
 # who wins on a key that several want to colour, highest first; "ha" is Home Assistant
 PRIORITY = {"volume_bar": "Lautstärkebalken", "mic_bar": "Mikrofonbalken", "ha": "Home Assistant",
-            "mic": "Mikrofon stumm"}
+            "mic": "Mikrofon stumm", "blackscreen": "Schwarzer Bildschirm"}
 
 
 def priority_order(saved):
@@ -83,10 +84,10 @@ def priority_order(saved):
     return known + [name for name in PRIORITY if name not in known]
 
 
-def wanted_colors(opts, muted, bar, ha=(), bar_name="volume_bar"):
+def wanted_colors(opts, muted, bar, ha=(), bar_name="volume_bar", black=None):
     """What the PC wants to show right now: {key: rgb}. `bar` is the volume bar called `bar_name`, `ha` are
     the keys Home Assistant colours; the PC leaves those out wherever Home Assistant ranks higher."""
-    layers = {bar_name: bar or {}}
+    layers = {bar_name: bar or {}, "blackscreen": black or {}}
     if muted and opts["mic"] != "off":
         keys = range(1, c.N_LEDS + 1) if opts["mic"] == "all" else [opts["mic_key"]]
         layers["mic"] = {key: tuple(opts["mic_rgb"]) for key in keys}
@@ -113,6 +114,23 @@ DEFAULTS = {"order": list(PRIORITY), "standby_off": [], "mic": "off", "mic_key":
 # option name -> (reads the volume, colours of its bar, option with the colour while muted)
 BARS = {"volume_bar": (lambda: volume(), OUTPUT_COLORS, "volume_mute_rgb"),
         "mic_bar": (lambda: mic_volume(), MIC_COLORS, "mic_mute_bar_rgb")}
+
+
+def black_colors(actions, table):
+    """{key: rgb} of the black screen keys that show their state (`actions` of the active layer)."""
+    out = {}
+    for key, action in enumerate(actions[:c.N_LEDS], 1):
+        e = table.get(kde.letter_of(action) or "")
+        if not e or e.get("target") != kde.LAUNCH or e.get("op") != "blackscreen":
+            continue
+        try:
+            monitor, _delay, colors = blackscreen.parse(e["value"])
+        except ValueError:
+            continue
+        rgb = colors and colors[0 if blackscreen.active(monitor) else 1]
+        if rgb:                                       # else the key keeps its normal light
+            out[key] = tuple(rgb)
+    return out
 
 
 class LiveController(QObject):
@@ -172,6 +190,17 @@ class LiveController(QObject):
         if re.search(r"'change' on (sink|source|server) ", text) and not self.soon.isActive():
             self.soon.start()
 
+    def black_keys(self):
+        """Colours of the black screen keys on the layer that is active on the macropad."""
+        if not kde.available():
+            return {}
+        layer = getattr(self.window, "active_layer", None) or 1
+        actions = self.window.doc.stored.keys.get(layer) or []
+        try:
+            return black_colors(actions, kde.load())
+        except (OSError, ValueError, AttributeError):
+            return {}
+
     def tick(self):
         if not self.supported or self.window.worker:
             return
@@ -187,8 +216,9 @@ class LiveController(QObject):
             self.last[name] = current or before
         if self.bar and now >= self.bar_until:
             self.bar = None
-        wanted = wanted_colors(self.opts, muted, self.bar, claims.claimed("ha"), self.bar_name)
-        sleeping = sleeping_keys(self.opts, muted, self.bar, self.bar_name)
+        black = self.black_keys()
+        wanted = wanted_colors(self.opts, muted, self.bar, claims.claimed("ha"), self.bar_name, black)
+        sleeping = sleeping_keys(self.opts, muted, self.bar, self.bar_name) | set(black)
         renew = now - self.renewed >= RENEW
         gone = [k for k in self.shown if k not in wanted]
         new = {k: v for k, v in wanted.items() if renew or self.shown.get(k) != v}
@@ -228,6 +258,7 @@ def color_button(rgb, chosen, parent):
             paint((col.red(), col.green(), col.blue()))
             chosen(b.value)
     paint(rgb)
+    b.paint = paint                                     # set from outside without asking
     b.clicked.connect(pick)
     return b
 

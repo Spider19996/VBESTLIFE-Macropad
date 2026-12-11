@@ -9,6 +9,7 @@ os.environ["MACROPAD_LANG"] = "en"
 
 from vbmacropad import core as c  # noqa: E402
 from vbmacropad.desktop import kde  # noqa: E402
+from vbmacropad.desktop import blackscreen_common as blackscreen  # noqa: E402
 
 
 class Kde(unittest.TestCase):
@@ -23,6 +24,55 @@ class Kde(unittest.TestCase):
         kde.TABLE, kde.APPS, kde.key_owner = self.old
         kde.LOCKS = self.old_locks
         self.tmp.cleanup()
+
+    def test_black_screen_needs_no_input_and_starts_its_own_script(self):
+        self.assertEqual(kde.normalize_value("blackscreen", ""), blackscreen.TOGGLE)
+        letter = kde.letter_for_launch("blackscreen", "")
+        entry = kde.load()[letter]
+        self.assertTrue(kde.valid_entry(entry))
+        self.assertEqual(entry["label"], "Black screen")
+        self.assertEqual(kde.details(entry), ["Black screen on/off", "Monitor: Monitor with the mouse",
+                                              "Hide pointer after 2 s"])
+        command = kde.start_command("blackscreen", blackscreen.TOGGLE)
+        self.assertEqual(command[-5:], ["python3", "-B", kde.paths.BLACKSCREEN_SCRIPT, "-d", "2"])
+        self.assertTrue(os.path.exists(kde.paths.BLACKSCREEN_SCRIPT))
+        self.assertNotIn("blackscreen", dict(kde.STEP_KINDS))
+        value = kde.normalize_value("blackscreen", "toggle;monitor=Odyssey G93SC;delay=5")
+        self.assertEqual(value, "toggle;monitor=Odyssey G93SC;delay=5")
+        self.assertEqual(kde.start_command("blackscreen", value)[-4:], ["-d", "5", "-m", "Odyssey G93SC"])
+        self.assertEqual(kde.start_command("blackscreen", "toggle;monitor=all")[-2:], ["2", "-a"])
+        self.assertEqual(blackscreen.value("", 2.0), blackscreen.TOGGLE)
+        self.assertRaises(ValueError, kde.normalize_value, "blackscreen", "toggle;delay=99")
+        value = kde.normalize_value("blackscreen", "toggle;monitor=all;on=FF0000;off=00ff00")
+        self.assertEqual(blackscreen.parse(value), ("all", 2.0, ((255, 0, 0), (0, 255, 0))))
+        self.assertRaises(ValueError, kde.normalize_value, "blackscreen", "toggle;on=red")
+        only_on = kde.normalize_value("blackscreen", "toggle;on=ff0000")
+        self.assertEqual(blackscreen.parse(only_on)[2], ((255, 0, 0), None))
+        self.assertEqual(blackscreen.value("", 2.0, (None, (0, 0, 255))), "toggle;off=0000ff")
+
+    def test_black_screen_key_shows_its_state(self):
+        try:
+            from vbmacropad.gui.dialogs import live
+        except ImportError:
+            self.skipTest("no PyQt6")
+        letter = kde.letter_for_launch("blackscreen", "toggle;monitor=Odyssey;on=ff0000;off=00ff00")
+        actions = [c.Action()] * 3 + [kde.action_for(letter)]
+        old_folder = blackscreen.folder
+        blackscreen.folder = lambda: self.tmp.name
+        try:
+            self.assertEqual(live.black_colors(actions, kde.load()), {4: (0, 255, 0)})
+            held = blackscreen.take(blackscreen.lock_path("x"), "Samsung Odyssey G93SC")
+            with open(blackscreen.lock_path("x"), "a+"):
+                pass
+            # the holder is this process: another open file description still sees the lock
+            self.assertEqual(blackscreen.open_monitors(), ["Samsung Odyssey G93SC"])
+            self.assertEqual(live.black_colors(actions, kde.load()), {4: (255, 0, 0)})
+            held.close()
+            self.assertEqual(live.black_colors(actions, kde.load()), {4: (0, 255, 0)})
+            only_on = kde.letter_for_launch("blackscreen", "toggle;monitor=Odyssey;on=ff0000")
+            self.assertEqual(live.black_colors([kde.action_for(only_on)], kde.load()), {})   # off: normal light
+        finally:
+            blackscreen.folder = old_folder
 
     def test_used_shortcuts_are_skipped_and_functions_reused(self):
         first = kde.letter_for("sink.a", "up", "Monitor")

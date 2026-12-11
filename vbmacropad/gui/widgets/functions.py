@@ -54,7 +54,7 @@ def function_groups(audio_outputs, layers=0):
     groups += [(T(title), media(i)) for i, (title, _) in enumerate(c.MEDIA_GROUPS) if i > 1]
     groups.append((T("Maus"), [(T(lbl), "mouse", name) for name, lbl, _ in c.MOUSE_ACTIONS]))
     if audio_outputs is not None:                              # launching also goes through KDE
-        groups.insert(1, (T("Starten"), [(T(label) if kind == "mqtt" else f"{T(label)} …", "launch", kind)
+        groups.insert(1, (T("Starten"), [(T(label) if kind in kde.NO_INPUT_KINDS else f"{T(label)} …", "launch", kind)
                                           for kind, label in kde.LAUNCH_KINDS]))
     if layers:
         groups.insert(1, (T("Ebenen"), layer_functions(layers)))

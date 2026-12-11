@@ -17,6 +17,7 @@ from vbmacropad.gui.widgets.pickers import DelayDialog, KeyPicker, fill_grouped,
 from vbmacropad.gui.widgets.functions import FunctionTree, function_groups
 from vbmacropad.gui.dialogs.multi import ErrorLabel, MultiDialog
 from vbmacropad.gui.dialogs.basic import tool_button
+from vbmacropad.gui.widgets.blackscreen_options import BlackScreenOptions
 
 
 # ---------------------------------------------------------------- action editor
@@ -166,6 +167,9 @@ class ActionEditor(QWidget):
         self.multi_button.clicked.connect(lambda _c=False: self.edit_multi())
         pl.addWidget(self.multi_button)
         self.multi_steps, self.multi_name = [], ""
+        self.black_row = BlackScreenOptions()
+        self.black_row.changed.connect(self._apply)
+        pl.addWidget(self.black_row)
         self.events_row = QWidget()
         grid = QGridLayout(self.events_row)
         grid.setContentsMargins(0, 0, 0, 0)
@@ -308,7 +312,7 @@ class ActionEditor(QWidget):
             self._loading = False
         self._fit_fields()
         self.error.clear()
-        if page == "launch" and value != "mqtt":                # Home Assistant needs no input
+        if page == "launch" and value not in kde.NO_INPUT_KINDS:    # these need no input
             if value == "multi":
                 self.multi_button.setFocus()
             else:
@@ -365,10 +369,13 @@ class ActionEditor(QWidget):
             self.program.setCurrentIndex(-1)
             self.program.lineEdit().setPlaceholderText(T("Programm suchen …"))
         self.program.setVisible(kind == "program")
-        self.launch_row.setVisible(kind not in ("program", "multi", "mqtt"))
+        self.black_row.setVisible(kind == "blackscreen")
+        if kind == "blackscreen" and not self.black_row.monitor.count():
+            self.black_row.show_value()
+        self.launch_row.setVisible(kind not in ("program", "multi") + kde.NO_INPUT_KINDS)
         multi = kind == "multi"
         self.multi_button.setVisible(multi)
-        self.launch_name.setVisible(kind not in ("multi", "mqtt"))   # they have their own name
+        self.launch_name.setVisible(kind not in ("multi",) + kde.NO_INPUT_KINDS)   # they have their own name
         self.browse.setVisible(kind == "folder")
         name = self.input_id()
         self.events_row.setVisible(kind == "mqtt" and mqtt.can_press(name))
@@ -577,6 +584,8 @@ class ActionEditor(QWidget):
             elif entry["op"] == "multi":
                 self.multi_steps = kde.steps_of(entry["value"])
                 self.multi_name = entry.get("label", "")
+            elif entry["op"] == "blackscreen":
+                self.black_row.show_value(entry["value"])
             else:
                 self.launch_value.setText(entry["value"])
             self.launch_name.setText(entry.get("label", ""))
@@ -645,7 +654,9 @@ class ActionEditor(QWidget):
         if page == "launch":
             kind = self.launch_kind
             name = self.launch_name.text().strip()
-            if kind == "mqtt":
+            if kind == "blackscreen":
+                value, name = self.black_row.value(), ""
+            elif kind == "mqtt":
                 value, name = self.input_id(), ""
             elif kind == "multi":
                 if not self.multi_steps:
