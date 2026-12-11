@@ -12,6 +12,7 @@ import json, os, select, socket, ssl, struct, threading, time
 from vbmacropad import core as c
 from vbmacropad.homeassistant import claims, mqtt
 from vbmacropad.log import log
+from vbmacropad.storage.settings import load_settings
 from vbmacropad.device import macropad as hw
 
 KEEPALIVE = 60
@@ -223,9 +224,10 @@ class Bridge:
             wanted = {k: v for k, v in colors.items() if k not in theirs}
             for key in [k for k in self.shown if k not in wanted and k not in theirs]:
                 pad.live_clear(key)
+            sleeps = "ha" in ((load_settings().get("live") or {}).get("standby_off") or [])
             for key, rgb in wanted.items():
                 if renew or self.shown.get(key) != rgb:
-                    pad.live_led(key, rgb, LED_TTL)
+                    pad.live_led(key, rgb, LED_TTL, sleeps)
             if renew:
                 self.renewed = now
             self.shown = wanted

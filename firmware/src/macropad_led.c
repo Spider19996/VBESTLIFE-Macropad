@@ -68,6 +68,10 @@ static s8 cross_key = -1, cross_d;      /* mode 3 */
 static u8 cross_step;
 static u32 effect_pos;                  /* progress of the running effects */
 static u32 idle_ticks;
+#define FADE_FULL       100             /* going off takes 1 s (1 per tick) ... */
+#define FADE_IN_STEP    4               /* ... coming back a quarter of a second */
+static u8 fade_level = FADE_FULL;       /* FADE_FULL = on, 0 = off */
+static volatile u32 off_ticks;          /* > 0: the PC wants the LEDs off (screen locked) */
 static u16 preview_ticks;               /* > 0: preview running; the real setting is kept in preview_keep */
 static u8 preview_layer, preview_mode_keep;
 static u8 preview_keep[MP_LEDS][3];
@@ -81,6 +85,7 @@ static u8 out[MP_LEDS * 3];             /* G, R, B: what is sent */
 /* colours from the PC: per key; ttl in ticks, 0 = key not overlaid */
 static volatile u32 live_ttl[MP_LEDS];
 static u8 live_rgb[MP_LEDS][3];
+static u8 live_sleeps[MP_LEDS];         /* 1 = this colour goes out in standby too */
 #define LIVE_FOREVER    0xFFFFFFFF
 static u16 anim_tick;                   /* > 0: boot animation running (ticks since start + 1) */
 
@@ -455,13 +460,23 @@ void mp_led_activity(void)
     idle_ticks = 0;
 }
 
-/* op 0: remove all overlays, 1: key (1..16) in colour, ttl seconds (0 = until cleared), 2: free the key */
-void mp_led_live(u8 op, u8 key, u8 r, u8 g, u8 b, u8 ttl)
+/* op 0: remove all overlays, 1: key (1..16) in colour, ttl seconds (0 = until cleared), 2: free the key,
+   3: the PC is being used (restarts the idle time), 4: keys off for ttl seconds (0 = end it).
+   sleeps (op 1): 0 = the colour also shows while the LEDs are off (idle, screen locked), 1 = it goes out too */
+void mp_led_live(u8 op, u8 key, u8 r, u8 g, u8 b, u8 ttl, u8 sleeps)
 {
     if (op == 0) {
         for (int i = 0; i < MP_LEDS; i++) {
             live_ttl[i] = 0;
         }
+        return;
+    }
+    if (op == 3) {
+        mp_led_activity();
+        return;
+    }
+    if (op == 4) {
+        off_ticks = ttl * 100;
         return;
     }
     if (key < 1 || key > MP_LEDS) {
@@ -471,6 +486,7 @@ void mp_led_live(u8 op, u8 key, u8 r, u8 g, u8 b, u8 ttl)
         live_rgb[key - 1][0] = r;
         live_rgb[key - 1][1] = g;
         live_rgb[key - 1][2] = b;
+        live_sleeps[key - 1] = sleeps == 1;
         live_ttl[key - 1] = ttl ? ttl * 100 : LIVE_FOREVER;
     } else if (op == 2) {
         live_ttl[key - 1] = 0;
@@ -553,7 +569,10 @@ static void led_flush(void)
     u8 sec = mp_settings[MP_SET_IDLE_SEC];
     sec = sec >= 100 && sec < 160 ? sec - 100 : 0;
     u32 limit = mp_settings[MP_SET_IDLE] * 6000 + sec * 100;   /* minutes and seconds in ticks */
-    int dark = limit && idle_ticks >= limit;
+    int dark = off_ticks || (limit && idle_ticks >= limit);
+    if (off_ticks) {
+        off_ticks--;
+    }
     if (bright > 100) {
         bright = 100;
     }
@@ -571,11 +590,24 @@ static void led_flush(void)
     }
     latch_overlay();
     if (dark) {
-        memset(out, 0, sizeof(out));
+        if (fade_level) {
+            fade_level--;
+        }
+    } else {
+        fade_level = fade_level < FADE_FULL - FADE_IN_STEP ? fade_level + FADE_IN_STEP : FADE_FULL;
+    }
+    if (fade_level < FADE_FULL) {
+        for (int i = 0; i < sizeof(out); i++) {
+            out[i] = out[i] * fade_level / FADE_FULL;
+        }
     }
     for (int i = 0; i < MP_LEDS; i++) {
         if (live_ttl[i]) {
-            out_set(i, live_rgb[i][0], live_rgb[i][1], live_rgb[i][2]);
+            int level = live_sleeps[i] ? fade_level : FADE_FULL;
+            if (level) {                                /* 0: leave the key dark */
+                out_set(i, live_rgb[i][0] * level / FADE_FULL, live_rgb[i][1] * level / FADE_FULL,
+                        live_rgb[i][2] * level / FADE_FULL);
+            }
             if (live_ttl[i] != LIVE_FOREVER) {
                 live_ttl[i]--;
             }

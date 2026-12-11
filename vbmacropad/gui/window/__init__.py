@@ -27,6 +27,7 @@ from vbmacropad.gui.window.history import History
 from vbmacropad.gui.window.program import Program
 from vbmacropad.gui.window.device_extras import DeviceExtras
 from vbmacropad.gui.window.layers_tab import LayersTab
+from vbmacropad.gui.window.pc_light import PcLight
 from vbmacropad.gui.window.key_actions import KeyActions
 from vbmacropad.gui.window.library_tab import LibraryTab
 from vbmacropad.gui.window.io import DeviceIO
@@ -56,7 +57,7 @@ def load_extensions(window):
 
 
 class Window(KeysTab, BackupTab, SettingsInfo, ProfileTab, KdeMqtt, History, Program, DeviceExtras, LayersTab,
-             KeyActions, LibraryTab, DeviceIO, Files, Gestures, QMainWindow):
+             KeyActions, LibraryTab, DeviceIO, Files, Gestures, PcLight, QMainWindow):
     def __init__(self, demo=False):
         super().__init__()
         self.setWindowTitle(T("Makropad"))
@@ -123,6 +124,7 @@ class Window(KeysTab, BackupTab, SettingsInfo, ProfileTab, KdeMqtt, History, Pro
         self.light_tab.device_row.addWidget(self.light_button)
         self.light_button.setEnabled(False)
         self.light_tab.idle_chosen.connect(self.set_idle)
+        self.setup_pc_light()
         self.preview_timer = QTimer(self)
         self.preview_timer.setSingleShot(True)
         self.preview_timer.timeout.connect(self.end_preview)

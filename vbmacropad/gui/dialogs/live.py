@@ -100,7 +100,15 @@ def wanted_colors(opts, muted, bar, ha=(), bar_name="volume_bar"):
     return out
 
 
-DEFAULTS = {"order": list(PRIORITY), "mic": "off", "mic_key": 16, "mic_rgb": [255, 0, 0], "volume_bar": False,
+def sleeping_keys(opts, muted, bar, bar_name="volume_bar"):
+    """The keys of wanted_colors() that go out in standby: those of the entries in opts["standby_off"]."""
+    off = opts["standby_off"]
+    stays = wanted_colors(opts, muted and "mic" not in off, None if bar_name in off else bar, bar_name=bar_name)
+    everything = wanted_colors(opts, muted, bar, bar_name=bar_name)
+    return {key for key, rgb in everything.items() if stays.get(key) != rgb}
+
+
+DEFAULTS = {"order": list(PRIORITY), "standby_off": [], "mic": "off", "mic_key": 16, "mic_rgb": [255, 0, 0], "volume_bar": False,
             "mic_bar": False, "volume_mute_rgb": [255, 200, 0], "mic_mute_bar_rgb": [255, 0, 0]}
 # option name -> (reads the volume, colours of its bar, option with the colour while muted)
 BARS = {"volume_bar": (lambda: volume(), OUTPUT_COLORS, "volume_mute_rgb"),
@@ -180,6 +188,7 @@ class LiveController(QObject):
         if self.bar and now >= self.bar_until:
             self.bar = None
         wanted = wanted_colors(self.opts, muted, self.bar, claims.claimed("ha"), self.bar_name)
+        sleeping = sleeping_keys(self.opts, muted, self.bar, self.bar_name)
         renew = now - self.renewed >= RENEW
         gone = [k for k in self.shown if k not in wanted]
         new = {k: v for k, v in wanted.items() if renew or self.shown.get(k) != v}
@@ -194,7 +203,7 @@ class LiveController(QObject):
             for key in gone:
                 pad.live_clear(key)
             for key, rgb in new.items():
-                pad.live_led(key, rgb, TTL)
+                pad.live_led(key, rgb, TTL, key in sleeping)
             return True
         if self.window.with_macropad(send):
             self.shown = wanted
@@ -265,6 +274,8 @@ class LightSettingsDialog(QDialog):
         for name in priority_order(opts["order"]):
             item = QListWidgetItem(icon("handle-sort"), T(PRIORITY[name]))
             item.setData(Qt.ItemDataRole.UserRole, name)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Unchecked if name in opts["standby_off"] else Qt.CheckState.Checked)
             self.order.addItem(item)
         self.order.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.order.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -273,10 +284,16 @@ class LightSettingsDialog(QDialog):
         rows = sum(self.order.sizeHintForRow(i) for i in range(self.order.count()))
         self.order.setFixedHeight(rows + 2 * self.order.frameWidth() + 8)
         self.order.setToolTip(T("Zum Sortieren ziehen. Wollen mehrere dieselbe Taste färben, gewinnt der "
-                                "obere Eintrag."))
+                                "obere Eintrag. Mit Haken leuchtet der Eintrag auch im Standby."))
+        self.order.itemChanged.connect(lambda _item: controller.set_option("standby_off", [
+            self.order.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.order.count())
+            if self.order.item(i).checkState() == Qt.CheckState.Unchecked]))
         self.order.model().rowsMoved.connect(lambda *_a: controller.set_option(
             "order", [self.order.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.order.count())]))
         form.addRow(T("Vorrang (oben gewinnt):"), self.order)
+        note = QLabel(T("Haken: leuchtet auch im Standby."))
+        note.setEnabled(False)
+        form.addRow("", note)
         root.addWidget(box)
         self.live_form = form
         self.mic.activated.connect(lambda _i: (controller.set_option("mic", self.mic.currentData()),

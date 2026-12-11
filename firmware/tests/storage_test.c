@@ -41,7 +41,7 @@ int clk_get(const char *name) { return 0; }
 int mp_usb_send_config(const u8 *r) { return 1; }
 void mp_led_preview(u8 s, u8 m, const u8 *rgb) {}
 void mp_led_show_layer(u8 l) {}
-void mp_led_live(u8 op, u8 k, u8 r, u8 g, u8 b, u8 t) {}
+void mp_led_live(u8 op, u8 k, u8 r, u8 g, u8 b, u8 t, u8 s) {}
 void mp_led_start_anim(void) {}
 void mp_led_refresh(void) {}
 void mp_set_layer(u8 l) { mp_layer = l; }

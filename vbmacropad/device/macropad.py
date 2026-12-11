@@ -330,14 +330,25 @@ class Macropad:
             raise ValueError(mode)
         self.send([CMD_LIGHT_WRITE, 0xB1, seconds, mode] + [v for rgb in colors for v in rgb])
 
-    def live_led(self, key, rgb, seconds=0):
-        """Show a colour on one key (1..16) without storing it; it disappears after `seconds` (0 = stays)."""
+    def live_led(self, key, rgb, seconds=0, sleeps=False):
+        """Show a colour on one key (1..16) without storing it; it disappears after `seconds` (0 = stays).
+        With `sleeps` it goes out while the LEDs are off (idle, screen locked; firmware build 36 and newer)."""
         if not 1 <= key <= N_LEDS or not 0 <= seconds <= 255:
             raise ValueError(key)
-        self.send([CMD_LIVE, 1, key, rgb[0], rgb[1], rgb[2], seconds])
+        self.send([CMD_LIVE, 1, key, rgb[0], rgb[1], rgb[2], seconds, int(sleeps)])
 
     def live_clear(self, key=None):
         self.send([CMD_LIVE, 0] if key is None else [CMD_LIVE, 2, key])
+
+    def pc_active(self):
+        """Tell the macropad that the PC is being used: the time until the LEDs go off starts again."""
+        self.send([CMD_LIVE, 3])
+
+    def leds_off(self, seconds):
+        """Keep the key LEDs off for `seconds` (0 = on again), e.g. while the screen is locked."""
+        if not 0 <= seconds <= 255:
+            raise ValueError(seconds)
+        self.send([CMD_LIVE, 4, 0, 0, 0, 0, seconds])
 
     def active_layer(self, switch_to=None):
         info = self.layer_info(switch_to)

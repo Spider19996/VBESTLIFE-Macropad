@@ -166,7 +166,7 @@ void mp_led_preview(u8 seconds, u8 mode, const u8 *rgb);   /* show an effect wit
 void mp_led_layer_flash(void);         /* briefly show the active layer in its colour */
 void mp_led_activity(void);            /* input: restart the idle time */
 void mp_led_refresh(void);             /* redraw after changed effect settings */
-void mp_led_live(u8 op, u8 key, u8 r, u8 g, u8 b, u8 ttl);   /* colours from the PC, without saving (03 F9) */
+void mp_led_live(u8 op, u8 key, u8 r, u8 g, u8 b, u8 ttl, u8 sleeps);   /* colours from the PC, without saving (03 F9) */
 void mp_led_tick(void);                /* every 10 ms */
 void mp_led_key_pressed(u8 key);       /* key ID 1..16 */
 void mp_led_show_layer(u8 layer);      /* show the light message of this layer */

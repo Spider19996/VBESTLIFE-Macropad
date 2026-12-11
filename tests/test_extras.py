@@ -129,6 +129,14 @@ class LightPriority(unittest.TestCase):
         self.assertEqual(list(shown), [2])
         self.assertEqual(live.priority_order(["mic", "x", "mic"]), ["mic", "volume_bar", "mic_bar", "ha"])
 
+    def test_unticked_entries_go_out_in_standby(self):
+        from vbmacropad.gui.dialogs import live
+        bar = {1: (0, 255, 0)}
+        opts = {**live.DEFAULTS, "mic": "key", "mic_key": 2, "mic_rgb": [255, 0, 0]}
+        self.assertEqual(live.sleeping_keys(opts, True, bar), set())
+        self.assertEqual(live.sleeping_keys({**opts, "standby_off": ["volume_bar"]}, True, bar), {1})
+        self.assertEqual(live.sleeping_keys({**opts, "standby_off": ["mic", "ha"]}, True, bar), {2})
+
 
 if __name__ == "__main__":
     unittest.main()

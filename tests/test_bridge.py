@@ -17,7 +17,7 @@ class FakePad:
         os.set_blocking(self.r, False)
         self.fd, self.leds, self.cleared, self.sent = self.r, {}, [], []
 
-    def live_led(self, key, rgb, seconds):
+    def live_led(self, key, rgb, seconds, sleeps=False):
         self.leds[key] = tuple(rgb)
 
     def live_clear(self, key=None):

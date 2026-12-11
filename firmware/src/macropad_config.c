@@ -522,7 +522,7 @@ void mp_config_rx(const u8 *r)
         }
         break;
     case 0xF9:                          /* colours from the PC: RAM only, immediately, no answer */
-        mp_led_live(r[2], r[3], r[4], r[5], r[6], r[7]);
+        mp_led_live(r[2], r[3], r[4], r[5], r[6], r[7], r[8]);
         break;
     case 0xFD:
         if (r[2] == 0xFE && r[3] == 0xFF) {

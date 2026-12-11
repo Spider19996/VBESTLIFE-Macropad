@@ -3,7 +3,7 @@ import re
 
 from PyQt6.QtCore import (Qt, QEvent, pyqtSignal)
 from PyQt6.QtGui import (QColor)
-from PyQt6.QtWidgets import (QSpinBox, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QGroupBox, QLabel, QPushButton,
+from PyQt6.QtWidgets import (QCheckBox, QFrame, QSpinBox, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QGroupBox, QLabel, QPushButton,
     QToolButton, QComboBox, QMenu, QColorDialog)
 
 from vbmacropad import core as c
@@ -47,6 +47,7 @@ class LightTab(QWidget):
     preview = pyqtSignal(int, object)                       # show this effect on the macropad, without saving
     settings = pyqtSignal(int)                              # open the settings of this effect
     idle_chosen = pyqtSignal(int)                           # seconds until the LEDs go off (0 = never)
+    pc_chosen = pyqtSignal()                                # one of the two boxes about the PC was clicked
     MAX_FAVORITES, MAX_RECENT = 20, 10
     PER_ROW = 10
     START_FAVORITES = [(255, 0, 0), (255, 128, 0), (255, 220, 0), (0, 255, 0), (0, 255, 200),
@@ -75,7 +76,16 @@ class LightTab(QWidget):
             b.setText(str(i + 1))
             b.installEventFilter(self)                      # press and drag paint, right click picks up
             self.tiles.append(b)
-        lay.addWidget(left, 0, Qt.AlignmentFlag.AlignTop)
+        # left: the keys, below them the dialogs with further settings (the window adds their buttons)
+        column = QVBoxLayout()
+        column.setSpacing(6)
+        column.addWidget(left)
+        column.addSpacing(8)
+        self.device_row = QVBoxLayout()
+        self.device_row.setSpacing(6)
+        column.addLayout(self.device_row)
+        column.addStretch()
+        lay.addLayout(column)
         right = QVBoxLayout()
         right.setSpacing(10)
 
@@ -143,30 +153,52 @@ class LightTab(QWidget):
             self.swatches[name] = grid
         right.addWidget(self.color_box)
 
-        # 3) settings stored on the macropad (the window adds its buttons here)
-        self.device_box = QGroupBox(T("Im Makropad"))
-        inside = QVBoxLayout(self.device_box)
+        # 3) when the LEDs go off
+        box = QGroupBox(T("Standby"))
+        inside = QVBoxLayout(box)
+        inside.setSpacing(6)
         row = QHBoxLayout()
         row.addWidget(QLabel(T("LEDs ausschalten nach:")))
         tip = T("So lange ohne Tastendruck oder Drehen, dann gehen die LEDs aus; die nächste Eingabe schaltet sie "
                 "wieder ein. 0 min 0 s = anlassen. Das macht das Makropad selbst, auch ohne dieses Programm.")
         self.idle_minutes, self.idle_seconds = QSpinBox(), QSpinBox()
-        for box, high, unit in ((self.idle_minutes, 255, " min"), (self.idle_seconds, 59, " s")):
-            box.setRange(0, high)
-            box.setSuffix(unit)
-            box.setKeyboardTracking(False)                  # store a typed number only when it is complete
-            box.setToolTip(tip)
-            box.valueChanged.connect(lambda _v: self.idle_changed())
-            row.addWidget(box)
+        for spin, high, unit in ((self.idle_minutes, 255, " min"), (self.idle_seconds, 59, " s")):
+            spin.setRange(0, high)
+            spin.setSuffix(unit)
+            spin.setKeyboardTracking(False)                 # store a typed number only when it is complete
+            spin.setToolTip(tip)
+            spin.valueChanged.connect(lambda _v: self.idle_changed())
+            row.addWidget(spin)
         self.idle_state = QLabel()
         self.idle_state.setEnabled(False)
         row.addWidget(self.idle_state, 1)
         self.fill_idle(0)
         self.enable_idle(False)
         inside.addLayout(row)
-        self.device_row = QHBoxLayout()
-        inside.addLayout(self.device_row)
-        right.addWidget(self.device_box)
+        line = QFrame()
+        line.setFrameShape(QFrame.Shape.HLine)
+        line.setFrameShadow(QFrame.Shadow.Sunken)
+        inside.addWidget(line)
+        note = QLabel(T("Nur solange dieses Programm läuft:"))
+        note.setEnabled(False)
+        inside.addWidget(note)
+        self.pc_activity_box = QCheckBox(T("PC-Nutzung zählt als Aktivität"))
+        self.pc_activity_box.setToolTip(T("Solange Maus oder Tastatur benutzt werden, bleiben die LEDs an."))
+        self.blockers_box = QCheckBox(T("Auch an lassen, solange ein Programm den Standby blockiert"))
+        self.blockers_box.setToolTip(T("Zum Beispiel bei einem Video oder einer Präsentation."))
+        self.lock_off_box = QCheckBox(T("LEDs aus, solange der Bildschirm gesperrt ist"))
+        for check, key in ((self.pc_activity_box, "leds_pc_activity"), (self.blockers_box, "leds_blockers"),
+                           (self.lock_off_box, "leds_off_locked")):
+            check.setChecked(bool(settings.get(key)))
+            check.setEnabled(False)                         # needs a firmware that knows this
+            check.toggled.connect(lambda on, k=key: (save_setting(k, on), self.pc_chosen.emit()))
+        inside.addWidget(self.pc_activity_box)
+        indented = QHBoxLayout()                            # belongs to the box above
+        indented.addSpacing(24)
+        indented.addWidget(self.blockers_box)
+        inside.addLayout(indented)
+        inside.addWidget(self.lock_off_box)
+        right.addWidget(box)
         right.addStretch()
         lay.addLayout(right, 1)
         self.fill_swatches()

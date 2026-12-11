@@ -2,7 +2,7 @@
 
 
 
-VERSION = "1.1.4"
+VERSION = "1.2.0"
 
 USB_VID, USB_PID = 0x514C, 0x8850
 
@@ -78,6 +78,9 @@ LATCH_NUMBERS = {"bright": FX_BASE + 2, "color": FX_BASE + 3, "red": FX_BASE + 4
                  "blue": FX_BASE + 6, "off": FX_BASE + 7}      # color: 0 white, 1 own colour; off: 1 = no light
 LATCH_DEFAULTS = {"bright": 0, "color": 0, "red": 255, "green": 255, "blue": 255, "off": 0}
 LATCH_MIN_BUILD = 34
+
+# 03 F9 3 = the PC is being used, 03 F9 4 .. ttl = LEDs off for ttl seconds (firmware build 35 and newer)
+PC_LIGHT_MIN_BUILD = 35
 
 FX_DEFAULTS = {"speed": 0, "size": 0, "bright": 0, "color": 0, "red": 255, "green": 255, "blue": 255, "reverse": 0}
 

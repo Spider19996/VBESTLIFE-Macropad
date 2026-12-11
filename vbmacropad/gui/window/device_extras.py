@@ -136,6 +136,7 @@ class DeviceExtras:
         self.apply_firmware(custom)
         self.light_button.setEnabled(custom)
         self.light_tab.enable_idle(custom)
+        self.update_pc_light()
         self.refresh()
         self.live.set_supported(custom)
 
