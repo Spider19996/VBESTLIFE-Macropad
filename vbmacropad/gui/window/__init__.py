@@ -60,7 +60,7 @@ class Window(KeysTab, BackupTab, SettingsInfo, ProfileTab, KdeMqtt, History, Pro
              KeyActions, LibraryTab, DeviceIO, Files, Gestures, PcLight, QMainWindow):
     def __init__(self, demo=False):
         super().__init__()
-        self.setWindowTitle(T("Makropad"))
+        self.setWindowTitle("Macropad")
         self.setWindowIcon(QIcon(ICON_FILE))
         self.demo = demo
         self.device = None                       # {'path', 'events', ...}

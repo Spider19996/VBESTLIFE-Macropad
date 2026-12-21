@@ -75,6 +75,7 @@ def main():
     macropad_log.setup("--debug" in sys.argv or bool(load_settings().get("debug")), track_run=not demo)
     app = QApplication(sys.argv)
     app.setApplicationName(APP_ID)
+    app.setApplicationDisplayName("Macropad")             # title of the tray icon
     app.setDesktopFileName(APP_ID)
     app.setQuitOnLastWindowClosed(False)                   # the tray icon keeps the program running
     # SIGTERM / Ctrl+C end the program cleanly (no false crash report at the next start).

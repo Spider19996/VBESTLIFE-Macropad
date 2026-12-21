@@ -97,7 +97,7 @@ class Program:
             # monochrome Breeze symbol like the other KDE tray icons (the theme recolors it);
             # the colored app icon is only the fallback
             self.tray = QSystemTrayIcon(QIcon.fromTheme("input-keyboard-symbolic", QIcon(ICON_FILE)), self)
-            self.tray.setToolTip(T("Makropad"))
+            self.tray.setToolTip("Macropad")
             menu = QMenu()
             show = menu.addAction(icon("window"), T("Fenster anzeigen"), self.toggle_window)
             menu.aboutToShow.connect(lambda a=show: a.setText(
