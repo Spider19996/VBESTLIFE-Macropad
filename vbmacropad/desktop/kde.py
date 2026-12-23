@@ -11,6 +11,8 @@ the commands itself, so this program does not have to be running.
     python3 macropad_kde.py start KIND VALUE   run by KDE: start a program, web page, folder or command
                                                (VALUE is base64 encoded)
 Both show the volume overlay of Plasma afterwards.
+
+A function can snap: louder/quieter go to the next multiple of the step (43 % -> 45 % or 40 %).
 """
 import base64, json, os, re, shutil, subprocess, sys, time
 
@@ -35,6 +37,7 @@ STEP_RANGE = (1, 20)
 RELOAD_WAIT = 3.0               # seconds KDE needs to read a changed .desktop file before we register
 MAX_VOLUME = 100                                        # "louder" never goes above this (percent)
 MIC = "mic"
+DEFAULT_SINK = "@DEFAULT_SINK@"                        # whichever output is active
 LAUNCH = "launch"                                      # start something instead of changing the audio
 LAUNCH_KINDS = [("program", "Programm"), ("url", "Webseite"), ("folder", "Ordner"), ("command", "Befehl"),
                 ("mqtt", "Home Assistant"), ("blackscreen", "Schwarzer Bildschirm"),
@@ -104,7 +107,7 @@ def valid_entry(e):
     step = e.get("step")
     return (e.get("op") in dict(OPS) and (e.get("target") == MIC or bool(SAFE_NAME.match(str(e.get("target")))))
             and (e.get("target") != OTHER or valid_pair(e.get("pair")))
-            and (step is None or valid_step(step)))
+            and (step is None or valid_step(step)) and isinstance(e.get("snap", False), bool))
 
 
 def valid_step(step):
@@ -113,7 +116,8 @@ def valid_step(step):
 
 def identity(e):
     """What a function does (its display name does not count)."""
-    return (e["target"], e["op"], tuple(e.get("pair") or ()), e.get("value"), e.get("step"))
+    return (e["target"], e["op"], tuple(e.get("pair") or ()), e.get("value"), e.get("step"),
+            bool(e.get("snap")))
 
 
 def locked():
@@ -389,11 +393,12 @@ def other_of(default, first, second):
     return second if default == first else first
 
 
-def letter_for(target, op, label, in_use=(), pair=None, step=None):
+def letter_for(target, op, label, in_use=(), pair=None, step=None, snap=False):
     """Letter for this audio function; a new one is taken if needed. step: percent for louder/quieter
     (None = the general step)."""
     if op not in ("up", "down") or not valid_step(step):
         step = None
+    snap = bool(snap) and op in ("up", "down")
     if target != MIC and not SAFE_NAME.match(target):
         raise ValueError(T("Dieses Audio-Gerät hat einen nicht unterstützten Namen."))
     if target == MIC and op == "default":
@@ -406,12 +411,15 @@ def letter_for(target, op, label, in_use=(), pair=None, step=None):
         set_pair(pair)
     table = load()
     for letter, e in table.items():
-        if e["target"] == target and e["op"] == op and e.get("step") == step and letter not in locked():
+        if e["target"] == target and e["op"] == op and e.get("step") == step \
+                and bool(e.get("snap")) == snap and letter not in locked():
             return letter
     letter = _free_letter(table, in_use)
     table[letter] = {"target": target, "op": op, "label": label}
     if step:
         table[letter]["step"] = step
+    if snap:
+        table[letter]["snap"] = True
     if target == OTHER:
         table[letter]["pair"] = list(pair)
     save(table)
@@ -430,9 +438,11 @@ def entry_name(e):
     if e["target"] == OTHER:
         name = T("Andere Ausgabe")
     else:
-        name = T("Mikro") if e["target"] == MIC else short_name(e.get("label") or e["target"])
+        name = T("Mikro") if e["target"] == MIC else T("Standard-Ausgabe") if e["target"] == DEFAULT_SINK \
+            else short_name(e.get("label") or e["target"])
     step = f" {e['step']} %" if e.get("step") else ""
-    return f"{name} {T(dict(OPS)[e['op']])}{step}"
+    snap = f" ({T('einrasten')})" if e.get("snap") else ""
+    return f"{name} {T(dict(OPS)[e['op']])}{step}{snap}"
 
 
 def describe(action):
@@ -486,6 +496,20 @@ def set_knob_step(knob, value):
     return steps
 
 
+def knob_snap():
+    """Per knob: louder/quieter snap to multiples of its step."""
+    found = stored_settings.load_settings().get("knob_snap")
+    found = found if isinstance(found, list) else []
+    return [k < len(found) and found[k] is True for k in range(c.N_KNOBS)]
+
+
+def set_knob_snap(knob, on):
+    snap = knob_snap()
+    snap[knob] = bool(on)
+    stored_settings.save_setting("knob_snap", snap)
+    return snap
+
+
 def set_volume_step(value):
     """Store the step; KDE's own volume keys (the media keys) get the same step."""
     value = min(max(int(value), STEP_RANGE[0]), STEP_RANGE[1])
@@ -509,6 +533,8 @@ def exec_line(e):
     args = [OTHER, e["op"], *e["pair"]] if e["target"] == OTHER else ["run", e["op"], e["target"]]
     if e.get("step"):
         args.append(str(e["step"]))
+    if e.get("snap"):
+        args.append("snap")
     return " ".join(["python3", "-B", f'"{SCRIPT}"', *args]).replace("%", "%%")
 
 
@@ -520,18 +546,23 @@ def _step_arg(step):
     return int(step)
 
 
-def run_other(op, first, second, step=None):
+def run_other(op, first, second, step=None, snap=None):
     """Called by KDE: change the output of the pair that is not active."""
-    if op not in ("up", "down", "mute") or not valid_pair([first, second]):
-        raise SystemExit("usage: macropad_kde.py other up|down|mute OUTPUT_A OUTPUT_B [STEP]")
-    apply_op(op, other_of(_run("pactl", "get-default-sink").strip(), first, second), _step_arg(step))
+    if op not in ("up", "down", "mute") or not valid_pair([first, second]) or snap not in (None, "snap"):
+        raise SystemExit("usage: macropad_kde.py other up|down|mute OUTPUT_A OUTPUT_B [STEP [snap]]")
+    if step == "snap":
+        step, snap = None, "snap"
+    apply_op(op, other_of(_run("pactl", "get-default-sink").strip(), first, second), _step_arg(step), snap == "snap")
 
 
-def run_one(op, target, step=None):
+def run_one(op, target, step=None, snap=None):
     """Called by KDE for one fixed output or the microphone."""
-    if op not in dict(OPS) or not (target == MIC or SAFE_NAME.match(target)) or (target == MIC and op == "default"):
-        raise SystemExit("usage: macropad_kde.py run up|down|mute|default OUTPUT|mic [STEP]")
-    apply_op(op, target, _step_arg(step))
+    if op not in dict(OPS) or not (target == MIC or SAFE_NAME.match(target)) or (target == MIC and op == "default") \
+            or snap not in (None, "snap"):
+        raise SystemExit("usage: macropad_kde.py run up|down|mute|default OUTPUT|mic [STEP [snap]]")
+    if step == "snap":                              # without a step of its own: the general one
+        step, snap = None, "snap"
+    apply_op(op, target, _step_arg(step), snap == "snap")
 
 
 def start_command(kind, value):
@@ -630,12 +661,27 @@ def current_volume(target):
     return max(map(int, found))
 
 
-def apply_op(op, target, step=None):
+def snapped(current, op, step, maximum=MAX_VOLUME):
+    """The next multiple of `step` above (op "up") or below `current`, within 0..maximum."""
+    value = (current // step + 1) * step if op == "up" else (current - 1) // step * step
+    return min(max(value, 0), maximum)
+
+
+def apply_op(op, target, step=None, snap=False):
     step = step or volume_step()
+    if target == DEFAULT_SINK:                  # by name, so that the overlay can say which one it is
+        target = _run("pactl", "get-default-sink").strip()
+        unmute = op in ("up", "down")           # like KDE's volume keys, which these functions replace
+    else:
+        unmute = False
     args = command({"target": target, "op": op, "step": step})
-    if op == "up":                      # pactl itself would happily go to 150 % and more: set a capped value
+    if snap and op in ("up", "down"):
+        args[-1] = f"{snapped(current_volume(target), op, step)}%"
+    elif op == "up":                    # pactl itself would happily go to 150 % and more: set a capped value
         args[-1] = f"{min(MAX_VOLUME, current_volume(target) + step)}%"
     _run(*args)
+    if unmute:
+        _run("pactl", "set-sink-mute", target, "0")
     try:                                        # the overlay is only information: never fail because of it
         show_overlay(op, target)
     except (OSError, ValueError, subprocess.SubprocessError) as e:
@@ -755,9 +801,9 @@ def main():
     macropad_log.setup()                        # keys run this without a terminal: keep a record
     if sys.argv[1:] == ["remove"]:
         remove()
-    elif len(sys.argv) in (5, 6) and sys.argv[1] == OTHER:
+    elif len(sys.argv) in (5, 6, 7) and sys.argv[1] == OTHER:
         run_other(*sys.argv[2:])
-    elif len(sys.argv) in (4, 5) and sys.argv[1] == "run":
+    elif len(sys.argv) in (4, 5, 6) and sys.argv[1] == "run":
         run_one(*sys.argv[2:])
     elif len(sys.argv) == 4 and sys.argv[1] == "start":
         run_start(*sys.argv[2:])

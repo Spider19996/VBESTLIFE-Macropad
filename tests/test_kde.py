@@ -110,6 +110,32 @@ class Kde(unittest.TestCase):
             with self.assertRaises(ValueError):
                 kde.letter_for(kde.OTHER, "down", "x", pair=bad)
 
+    def test_snapping_goes_to_multiples_of_the_step(self):
+        for current, op, step, expected in ((43, "up", 5, 45), (43, "down", 5, 40), (45, "up", 5, 50),
+                                            (45, "down", 5, 40), (99, "up", 3, 100), (100, "down", 3, 99),
+                                            (2, "down", 5, 0), (0, "down", 5, 0), (120, "up", 5, 100)):
+            self.assertEqual(kde.snapped(current, op, step), expected, (current, op, step))
+
+    def test_snapping_function_of_its_own(self):
+        a = kde.letter_for(kde.DEFAULT_SINK, "up", "", step=5, snap=True)
+        self.assertNotEqual(a, kde.letter_for(kde.DEFAULT_SINK, "up", "", step=5))
+        self.assertIn('run up @DEFAULT_SINK@ 5 snap\n', kde.desktop_file(kde.load()))
+
+    def test_every_exec_line_is_understood(self):
+        """What KDE calls has to get through main(), with and without step and snapping."""
+        for target, pair in ((kde.MIC, None), ("sur", None), (kde.OTHER, ["mon", "sur"])):
+            for step, snap in ((None, False), (5, False), (None, True), (5, True)):
+                line = kde.exec_line({"target": target, "op": "up", "pair": pair, "step": step, "snap": snap})
+                argv = [x.strip('"') for x in line.replace("%%", "%").split()[2:]]
+                seen, old = [], (kde.apply_op, kde._run, kde.sys.argv, kde.macropad_log.setup)
+                kde.apply_op = lambda *a: seen.append(a)
+                kde._run, kde.macropad_log.setup, kde.sys.argv = lambda *a: "mon\n", lambda *a: None, argv
+                try:
+                    kde.main()
+                finally:
+                    kde.apply_op, kde._run, kde.sys.argv, kde.macropad_log.setup = old
+                self.assertEqual(seen[0][2:], (step, snap), line)
+
     def test_run_other_picks_the_inactive_output(self):
         calls, old = [], kde._run
         kde._run = lambda *a: calls.append(a) or "sur\n"

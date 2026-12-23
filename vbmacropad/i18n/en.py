@@ -875,6 +875,12 @@ EN = {
     'Drehen bei gedrücktem Knopf': 'Turning while the knob is pressed',
     '(Speicher {percent} % belegt)': '(memory {percent} % used)',
     "Lautstärke je Schritt:": "Volume per step:",
+    "Auf glatte Schritte einrasten:": "Snap to even steps:",
+    "Regler {n}": "Knob {n}",
+    "einrasten": "snap",
+    "Standard-Ausgabe": "Default output",
+    "Lauter/Leiser auf diesem Regler springt zuerst auf das nächste Vielfache der Schrittweite (43 % → 45 % oder 40 %). Die anderen Regler und Tasten bleiben, wie sie sind. Mit „Anwenden“ ins Makropad schreiben.":
+        "Louder/quieter on this knob first jumps to the next multiple of the step (43 % → 45 % or 40 %). The other knobs and keys stay as they are. Write to the macropad with “Apply”.",
     "Trage KDE-Kurzbefehle ein …": "Setting up the KDE shortcuts …",
     "Lauter/Leiser auf diesem Regler (auch Mikrofon und andere Ausgabe). Für die Lautstärketasten gibt es in KDE nur einen Wert für alle. Wird auf dem PC gespeichert; geänderte Tasten mit „Anwenden“ schreiben.": "Louder/quieter on this knob (also microphone and the other output). KDE has only one value for all volume keys. Stored on the PC; write changed keys with \"Apply\".",
     "Regler {n}: ": "Knob {n}: ",

@@ -49,6 +49,7 @@ installed in the program's *Firmware* tab, see [`firmware/README.md`](firmware/R
 
 - Assign keys and knobs by clicking or dragging from one searchable function list
 - Combinations (`Ctrl+C`), sequences with pauses, typed text, media keys, mouse, F13–F24
+- Optional snapping per knob: louder/quieter jump to even steps first (43 % → 45 % or 40 %)
 - Volume of any audio output or the microphone, start programs, web pages, folders or commands (through a KDE entry
   *Makropad* that the program creates after asking); *Black screen* turns a monitor black
   (OLED): the one with the mouse, a fixed one or all; pressing the key again closes it, and

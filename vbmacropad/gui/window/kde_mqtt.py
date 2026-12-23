@@ -66,22 +66,33 @@ class KdeMqtt:
         media volume keys KDE's own step is set. Changes stay in the window until "Apply"."""
         if self.demo or not kde.available():
             return
-        steps, table, changed = kde.knob_steps(), kde.load(), False
+        steps, snaps, table, changed = kde.knob_steps(), kde.knob_snap(), kde.load(), False
         for layer in self.edit:
             for k in range(c.N_KNOBS):
                 for kid in (c.N_BUTTONS + 1 + 3 * k, c.N_BUTTONS + 3 + 3 * k):     # turning left / right
                     action = self.edit[layer][kid - 1]
-                    if action.kind == c.KIND_MEDIA and action.media in self.MEDIA_VOLUME:
+                    media = action.kind == c.KIND_MEDIA and action.media in self.MEDIA_VOLUME
+                    if media and not snaps[k]:
                         if steps[k] != kde.volume_step():
                             kde.set_volume_step(steps[k])
                         continue
-                    e = table.get(kde.letter_of(action))
-                    if not e or e["target"] == kde.LAUNCH or e["op"] not in ("up", "down") \
-                            or e.get("step") == steps[k]:
-                        continue
+                    if media:                       # KDE's own keys cannot snap: a function of our own
+                        e = {"target": kde.DEFAULT_SINK, "label": "",
+                             "op": "up" if action.media == self.MEDIA_VOLUME[0] else "down"}
+                    else:
+                        e = table.get(kde.letter_of(action))
+                        if not e or e["target"] == kde.LAUNCH or e["op"] not in ("up", "down"):
+                            continue
+                        if e["target"] == kde.DEFAULT_SINK and not snaps[k]:     # back to KDE's key
+                            usage = self.MEDIA_VOLUME[0 if e["op"] == "up" else 1]
+                            self.edit[layer][kid - 1] = c.Action(c.KIND_MEDIA, media=usage)
+                            changed = True
+                            continue
+                        if e.get("step") == steps[k] and bool(e.get("snap")) == snaps[k]:
+                            continue
                     try:
                         letter = kde.letter_for(e["target"], e["op"], e.get("label", ""),
-                                                self.audio_letters_in_use(), e.get("pair"), steps[k])
+                                                self.audio_letters_in_use(), e.get("pair"), steps[k], snaps[k])
                     except ValueError as err:
                         log.warning("Regler-Schritt: %s", err)
                         continue

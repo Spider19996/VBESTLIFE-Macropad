@@ -1,5 +1,5 @@
 """Times of the gestures, behaviour of the knobs and what the extra memory is used for."""
-from PyQt6.QtWidgets import (QVBoxLayout, QHBoxLayout, QGroupBox, QLabel, QPushButton, QComboBox, QDialog,
+from PyQt6.QtWidgets import (QCheckBox, QVBoxLayout, QHBoxLayout, QGroupBox, QLabel, QPushButton, QComboBox, QDialog,
     QFormLayout, QSpinBox, QProgressBar, QTreeWidget, QTreeWidgetItem, QHeaderView)
 
 from vbmacropad import core as c
@@ -65,6 +65,18 @@ class GestureDialog(QDialog):
             self.steps.append(spin)
         row.addStretch()
         form.addRow(T("Lautstärke je Schritt:"), row)
+        row = QHBoxLayout()
+        for knob, on in enumerate(kde.knob_snap()):
+            box_ = QCheckBox(T("Regler {n}").format(n=knob + 1))
+            box_.setChecked(on)
+            box_.setEnabled(kde.available() and not window.demo)
+            box_.setToolTip(T("Lauter/Leiser auf diesem Regler springt zuerst auf das nächste Vielfache der "
+                              "Schrittweite (43 % → 45 % oder 40 %). Die anderen Regler und Tasten bleiben, wie "
+                              "sie sind. Mit „Anwenden“ ins Makropad schreiben."))
+            box_.clicked.connect(lambda on, k=knob: self.store_snap(k, on))
+            row.addWidget(box_)
+        row.addStretch()
+        form.addRow(T("Auf glatte Schritte einrasten:"), row)
         self.acceleration = QComboBox()
         for level, text in enumerate((T("aus"), T("leicht (2-fach)"), T("mittel (3-fach)"), T("stark (5-fach)"))):
             self.acceleration.addItem(text, level)
@@ -132,6 +144,10 @@ class GestureDialog(QDialog):
     def store_knobs(self):
         bits = self.acceleration.currentData() << 3        # no reversed direction: swap the keys instead
         self.window.change_settings({c.SETTING_KNOBS: 100 + bits})
+
+    def store_snap(self, knob, on):
+        kde.set_knob_snap(knob, on)
+        self.window.apply_knob_steps()
 
     def store_step(self, knob, value):
         kde.set_knob_step(knob, value)
