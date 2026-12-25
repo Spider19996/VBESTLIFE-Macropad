@@ -136,6 +136,23 @@ class Kde(unittest.TestCase):
                     kde.apply_op, kde._run, kde.sys.argv, kde.macropad_log.setup = old
                 self.assertEqual(seen[0][2:], (step, snap), line)
 
+    def test_no_second_overlay_on_the_active_output(self):
+        for default, changes, shown in (("sur", True, 0), ("sur", False, 1), ("mon", True, 1)):
+            volume, overlays, old = [45], [], (kde._run, kde.show_overlay)
+
+            def fake(*args):
+                if args[1] == "get-default-sink":
+                    return default + "\n"
+                if args[1] == "set-sink-volume" and changes:
+                    volume[0] = 50
+                return f"Volume: front-left: 1 / {volume[0]}% / 0 dB"
+            kde._run, kde.show_overlay = fake, lambda *a: overlays.append(a)
+            try:
+                kde.apply_op("up", "sur", 5)
+            finally:
+                kde._run, kde.show_overlay = old
+            self.assertEqual(len(overlays), shown, (default, changes))
+
     def test_run_other_picks_the_inactive_output(self):
         calls, old = [], kde._run
         kde._run = lambda *a: calls.append(a) or "sur\n"

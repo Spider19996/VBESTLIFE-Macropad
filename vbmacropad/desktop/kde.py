@@ -667,6 +667,17 @@ def snapped(current, op, step, maximum=MAX_VOLUME):
     return min(max(value, 0), maximum)
 
 
+def _active_volume(target):
+    """Volume of `target` if it is the active output, else None. Plasma shows its own overlay whenever
+    the volume of the active output changes (not for muting, the microphone or other outputs)."""
+    try:
+        if target == MIC or _run("pactl", "get-default-sink").strip() != target:
+            return None
+        return current_volume(target)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
 def apply_op(op, target, step=None, snap=False):
     step = step or volume_step()
     if target == DEFAULT_SINK:                  # by name, so that the overlay can say which one it is
@@ -675,6 +686,7 @@ def apply_op(op, target, step=None, snap=False):
     else:
         unmute = False
     args = command({"target": target, "op": op, "step": step})
+    before = _active_volume(target) if op in ("up", "down") else None
     if snap and op in ("up", "down"):
         args[-1] = f"{snapped(current_volume(target), op, step)}%"
     elif op == "up":                    # pactl itself would happily go to 150 % and more: set a capped value
@@ -683,6 +695,8 @@ def apply_op(op, target, step=None, snap=False):
     if unmute:
         _run("pactl", "set-sink-mute", target, "0")
     try:                                        # the overlay is only information: never fail because of it
+        if before is not None and current_volume(target) != before:
+            return                              # Plasma shows this change itself: no second overlay
         show_overlay(op, target)
     except (OSError, ValueError, subprocess.SubprocessError) as e:
         log.warning("Einblendung: %s", e)
