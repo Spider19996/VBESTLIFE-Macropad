@@ -4,6 +4,8 @@
 - Crash report:  ~/.local/state/vbestlife-macropad/crash.log (Python traceback on SIGSEGV/SIGABRT)
 - Crash check:   setup(track_run=True) creates a marker file that a clean exit deletes. If the next
                  start still finds it (and that process is gone), the previous run ended uncleanly.
+                 Logging out or shutting down also leaves the marker behind (Qt exits hard when the
+                 display server goes away), so after a new session or boot only a crash report counts.
 Usage: `from macropad_log import log` and log.info("..."). Only the programs call setup().
 """
 import atexit, faulthandler, logging, logging.handlers, os, sys
@@ -31,6 +33,40 @@ def _pid_alive(pid):
         return True
 
 
+def _session_id():
+    """Changes with every boot and every new Wayland session."""
+    parts = []
+    try:
+        with open("/proc/sys/kernel/random/boot_id") as f:
+            parts.append(f.read().strip())
+    except OSError:
+        pass
+    try:                                        # the compositor creates a new socket at every login
+        st = os.stat(os.path.join(os.environ.get("XDG_RUNTIME_DIR", ""),
+                                  os.environ.get("WAYLAND_DISPLAY") or "wayland-0"))
+        parts.append(f"{st.st_ino}.{st.st_ctime_ns}")
+    except OSError:
+        pass
+    return "/".join(parts)
+
+
+def _crash_size():
+    try:
+        return os.path.getsize(CRASH_FILE)
+    except OSError:
+        return 0
+
+
+def _ended_uncleanly(marker):
+    """marker = content of the flag file: PID, session, size of the crash report at that start."""
+    pid, *rest = marker.split()
+    if int(pid) == os.getpid():
+        return False
+    if len(rest) == 2 and rest[0] != _session_id():     # that session is over: the PID means nothing now
+        return _crash_size() > int(rest[1])
+    return not _pid_alive(int(pid))
+
+
 def setup(debug=False, track_run=False):
     """Create the log file handler; with track_run also crash detection. Calling it twice is harmless."""
     global _handler, _crash_fh, previous_crash
@@ -54,15 +90,14 @@ def setup(debug=False, track_run=False):
 
     try:                                        # marker of the previous run
         with open(RUN_FLAG) as f:
-            pid = int(f.read().strip() or 0)
-        previous_crash = pid != os.getpid() and not _pid_alive(pid)
+            previous_crash = _ended_uncleanly(f.read())
     except (OSError, ValueError):
         previous_crash = False
     if previous_crash:
         log.warning("Der letzte Programmlauf wurde nicht sauber beendet.")
     try:
         with open(RUN_FLAG, "w") as f:
-            f.write(str(os.getpid()))
+            f.write(f"{os.getpid()}\n{_session_id() or '-'}\n{_crash_size()}\n")
         atexit.register(_clean_exit)
         _crash_fh = open(CRASH_FILE, "a", encoding="utf-8")
         faulthandler.enable(_crash_fh)
